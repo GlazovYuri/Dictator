@@ -1,35 +1,29 @@
 import AppKit
+import LoomCore
+import LoomUI
 import TGUIKit
 
-private final class SettingsAlertView: View {
-    let title = TextView()
-    let info = TextView()
-    let accept = TextButton()
-    let cancel = TextButton()
+private final class SettingsAlertHostView: View {
+    private(set) var loomView: LoomView?
 
     required init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        title.userInteractionEnabled = false
-        title.isSelectable = false
-        info.userInteractionEnabled = false
-        info.isSelectable = false
-        addSubview(title)
-        addSubview(info)
-        addSubview(cancel)
-        addSubview(accept)
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
+    func install(_ loomView: LoomView) {
+        self.loomView?.removeFromSuperview()
+        self.loomView = loomView
+        loomView.frame = bounds
+        loomView.autoresizingMask = [.width, .height]
+        addSubview(loomView)
+        needsLayout = true
+    }
+
     override func layout() {
         super.layout()
-        defer { SettingsTheme.mirrorSubviews(in: self) }
-        title.setFrameOrigin(NSMakePoint(floor((frame.width - title.frame.width) / 2), SettingsAlertController.padding))
-        info.setFrameOrigin(NSMakePoint(floor((frame.width - info.frame.width) / 2), title.frame.maxY + 6))
-        let width = floor((frame.width - SettingsAlertController.padding * 2 - 10) / 2)
-        let y = frame.height - SettingsAlertController.padding - SettingsAlertController.buttonHeight
-        cancel.frame = NSMakeRect(SettingsAlertController.padding, y, width, SettingsAlertController.buttonHeight)
-        accept.frame = NSMakeRect(cancel.frame.maxX + 10, y, width, SettingsAlertController.buttonHeight)
+        loomView?.frame = bounds
     }
 }
 
@@ -37,71 +31,91 @@ final class SettingsAlertController: ModalViewController {
     static let padding: CGFloat = 20
     static let buttonHeight: CGFloat = 40
 
-    private let titleLayout: TextViewLayout
-    private let infoLayout: TextViewLayout?
+    private let titleText: String
+    private let infoText: String?
     private let ok: String
     private let cancelTitle: String
     private let destructive: Bool
     private let accept: () -> Void
     private let dismissed: () -> Void
     private var answered = false
+    private(set) var loomView: LoomView?
 
     init(title: String, text: String?, ok: String, cancel: String, destructive: Bool, accept: @escaping () -> Void, dismissed: @escaping () -> Void) {
         let width: CGFloat = 340
-        titleLayout = TextViewLayout(L10n.directionalText(.initialize(string: title, color: presentation.colors.text, font: .medium(15))), alignment: .center)
-        titleLayout.measure(width: width - SettingsAlertController.padding * 2)
-        if let text, !text.isEmpty {
-            let layout = TextViewLayout(L10n.directionalText(.initialize(string: text, color: presentation.colors.darkGrayText, font: .normal(13))), alignment: .center)
-            layout.measure(width: width - SettingsAlertController.padding * 2)
-            infoLayout = layout
-        } else {
-            infoLayout = nil
-        }
+        let inner = width - SettingsAlertController.padding * 2
+        self.titleText = title
+        let normalizedInfo = text.flatMap { $0.isEmpty ? nil : $0 }
+        self.infoText = normalizedInfo
         self.ok = ok
         self.cancelTitle = cancel
         self.destructive = destructive
         self.accept = accept
         self.dismissed = dismissed
-        let height = SettingsAlertController.padding + titleLayout.layoutSize.height + (infoLayout.map { 6 + $0.layoutSize.height } ?? 0) + 22 + SettingsAlertController.buttonHeight + SettingsAlertController.padding
+
+        let titleHeight = Self.measuredTextHeight(title, font: .systemFont(ofSize: 15, weight: .semibold), width: inner)
+        let infoHeight = normalizedInfo.map { Self.measuredTextHeight($0, font: .systemFont(ofSize: 13, weight: .regular), width: inner) }
+        let height = SettingsAlertController.padding + titleHeight + (infoHeight.map { 6 + $0 } ?? 0) + 22 + SettingsAlertController.buttonHeight + SettingsAlertController.padding
         super.init(frame: NSMakeRect(0, 0, width, ceil(height)))
         bar = .init(height: 0)
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override func viewClass() -> AnyClass { SettingsAlertView.self }
+    override func viewClass() -> AnyClass { SettingsAlertHostView.self }
 
-    private var alertView: SettingsAlertView { view as! SettingsAlertView }
+    private var hostView: SettingsAlertHostView { view as! SettingsAlertHostView }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        let view = alertView
+        let view = hostView
         view.backgroundColor = presentation.colors.background
-        view.title.update(titleLayout)
-        view.info.update(infoLayout)
-        view.info.isHidden = infoLayout == nil
-        configure(view.accept, ok, tint: destructive ? presentation.colors.redUI : presentation.colors.accent)
-        configure(view.cancel, cancelTitle, tint: nil)
-        view.accept.set(handler: { [weak self] _ in self?.confirm() }, for: .Click)
-        view.cancel.set(handler: { [weak self] _ in self?.close() }, for: .Click)
-        view.setAccessibilityLabel(titleLayout.attributedString.string)
+        MainActor.assumeIsolated {
+            guard let document = try? DictatorLoomCatalog.document(id: "alert") else { return }
+            let context = DictatorLoomTheme.context()
+            let loomView = LoomView(
+                document: document,
+                theme: context.theme,
+                initialState: makeInitialState(),
+                frame: view.bounds,
+                native: context,
+                trust: .app
+            )
+            loomView.onEmit = { [weak self] event, _ in
+                MainActor.assumeIsolated {
+                    self?.handle(event: event)
+                }
+            }
+            view.install(loomView)
+            loomView.updateNow()
+            self.loomView = loomView
+        }
+        view.setAccessibilityLabel(titleText)
         view.needsLayout = true
         readyOnce()
     }
 
     override var shouldCloseAllTheSameModals: Bool { false }
 
-    private func configure(_ button: TextButton, _ title: String, tint: NSColor?) {
-        button.scaleOnClick = true
-        button.disableActions()
-        button.set(font: .medium(13), for: .Normal)
-        button.set(text: title, for: .Normal)
-        button._thatFit = true
-        button.set(color: tint == nil ? presentation.colors.darkGrayText : destructive ? .white : SettingsTheme.onAccent, for: .Normal)
-        button.set(background: .clear, for: .Normal)
-        button.setGlassEffect(tintColor: tint, forceAppearance: presentation.colors.isDark ? .forceDark : .forceLight)
-        button.layer?.masksToBounds = false
-        button.setAccessibilityLabel(title)
+    private func makeInitialState() -> [String: Value] {
+        [
+            "title": .string(titleText),
+            "info": .string(infoText ?? ""),
+            "okTitle": .string(ok),
+            "cancelTitle": .string(cancelTitle),
+            "destructive": .bool(destructive)
+        ]
+    }
+
+    private func handle(event: String) {
+        switch event {
+        case "confirm":
+            confirm()
+        case "cancel":
+            cancel()
+        default:
+            break
+        }
     }
 
     private func confirm() {
@@ -112,6 +126,13 @@ final class SettingsAlertController: ModalViewController {
             SettingsDust.veil(for: 0.4)
         }
         accept()
+    }
+
+    private func cancel() {
+        guard !answered else { return }
+        answered = true
+        close()
+        dismissed()
     }
 
     override func returnKeyAction() -> KeyHandlerResult {
@@ -125,6 +146,22 @@ final class SettingsAlertController: ModalViewController {
             answered = true
             dismissed()
         }
+    }
+
+    private static func measuredTextHeight(_ text: String, font: NSFont, width: CGFloat) -> CGFloat {
+        let style = NSMutableParagraphStyle()
+        style.alignment = .center
+        style.lineBreakMode = .byWordWrapping
+        let attributed = NSAttributedString(
+            string: text,
+            attributes: [.font: font, .paragraphStyle: style]
+        )
+        let rect = attributed.boundingRect(
+            with: NSSize(width: width, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            context: nil
+        )
+        return ceil(rect.height)
     }
 }
 

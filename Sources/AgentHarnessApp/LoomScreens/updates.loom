@@ -35,8 +35,8 @@ SettingsPage {
         }.onTap { emit("toggleAgentCard") }.accessibilityLabel(l10n("section.agent")).accessibilityValue(agentOpen ? l10n("settingsRows.expanded") : l10n("settingsRows.collapsed")).id("agentHeader")
 
         if agentOpen {
-            RowDivider()
-            SettingsRow(title: l10n("updatesPage.update.the.agent.automatically.when.idle"), subtitle: l10n("updatesPage.updates.make.a.restore.point.of.the.vm")) {
+            RowDivider(inset: 52)
+            SettingsRow(title: l10n("updatesPage.update.the.agent.automatically.when.idle"), subtitle: l10n("updatesPage.updates.make.a.restore.point.of.the.vm"), indented: true) {
                 Toggle(value: autoUpdateAgent).onChange { emit("setAutoUpdateAgent", newValue) }.accessibilityLabel(l10n("updatesPage.update.the.agent.automatically.when.idle")).id("agentAuto")
             }
         }
@@ -60,8 +60,8 @@ SettingsPage {
         }.onTap { emit("toggleAppCard") }.accessibilityLabel(appVersionTitle).accessibilityValue(appOpen ? l10n("settingsRows.expanded") : l10n("settingsRows.collapsed")).id("appHeader")
 
         if appOpen {
-            RowDivider()
-            SettingsRow(title: l10n("section.install.dictator.updates.automatically"), subtitle: l10n("updatesPage.updates.come.through.telegram.and.are.installed.only")) {
+            RowDivider(inset: 52)
+            SettingsRow(title: l10n("section.install.dictator.updates.automatically"), subtitle: l10n("updatesPage.updates.come.through.telegram.and.are.installed.only"), indented: true) {
                 Toggle(value: appAutoInstall).onChange { emit("setAppAutoInstall", newValue) }.disabled(!canUpdateApp).accessibilityLabel(l10n("section.install.dictator.updates.automatically")).id("appAuto")
             }
         }

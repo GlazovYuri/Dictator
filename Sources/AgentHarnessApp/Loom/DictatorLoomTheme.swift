@@ -52,7 +52,7 @@ enum DictatorLoomTheme {
         let isDark = colors.isDark
         let accent = SettingsTheme.monochrome ? (isDark ? NSColor(0x9a9a9a) : NSColor(0x000000)) : colors.accent
         let accentText = SettingsTheme.monochrome ? colors.underSelectedColor : NSColor.white
-        let surface = isDark ? NSColor.white.withAlphaComponent(0.08) : NSColor.black.withAlphaComponent(0.05)
+        let surface = colors.grayBackground
 
         let palette: [String: CGColor] = [
             "text": colors.text.cgColor,
@@ -84,14 +84,14 @@ enum DictatorLoomTheme {
 
         let fonts: [String: (CGFloat, String)] = [
             "largeTitle": (26, "bold"),
-            "title": (20, "semibold"),
-            "title2": (17, "semibold"),
-            "headline": (15, "semibold"),
+            "title": (22, "bold"),
+            "title2": (18, "bold"),
+            "headline": (15, "medium"),
             "body": (13, "regular"),
-            "callout": (12, "regular"),
-            "subheadline": (12, "regular"),
-            "caption": (11, "regular"),
-            "footnote": (10, "regular")
+            "callout": (11.5, "regular"),
+            "subheadline": (12.5, "medium"),
+            "caption": (13, "medium"),
+            "footnote": (12, "regular")
         ]
 
         var result = LoomTheme(colors: palette, fontSizes: fonts, isDark: isDark, images: { name in
@@ -118,10 +118,22 @@ enum DictatorLoomTheme {
     }
 }
 
+@MainActor
+enum DictatorLoomMenu {
+    static func present(_ menu: ContextMenu, selectedItem: NSMenuItem? = nil) {
+        if let event = NSApp.currentEvent, let view = event.window?.contentView ?? NSApp.keyWindow?.contentView {
+            SettingsMenuPresenter.present(menu, event: event, in: view)
+            return
+        }
+        menu.popUp(positioning: selectedItem, at: NSEvent.mouseLocation, in: nil)
+    }
+}
+
 private final class DictatorNativeTextField: NSObject, LoomNativeTextInput, NSTextFieldDelegate {
     private let field: NSTextField
     private let changed: (Value) -> Void
     private var limit: Int = 0
+    private var lastEmittedText: String?
     var onSubmit: ((String) -> Void)?
 
     var view: NSView { field }
@@ -131,10 +143,9 @@ private final class DictatorNativeTextField: NSObject, LoomNativeTextInput, NSTe
         self.field = secure ? NSSecureTextField() : NSTextField()
         self.changed = changed
         super.init()
-        field.isBordered = true
-        field.bezelStyle = .roundedBezel
-        field.drawsBackground = true
-        field.focusRingType = .default
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
         field.cell?.usesSingleLineMode = true
         field.cell?.isScrollable = true
         field.delegate = self
@@ -142,6 +153,7 @@ private final class DictatorNativeTextField: NSObject, LoomNativeTextInput, NSTe
 
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {
         limit = element.style.limit
+        field.appearance = NSAppearance(named: theme.isDark ? .darkAqua : .aqua)
         let font = theme.font(element.effectiveFont)
         field.font = font
         field.textColor = NSColor(cgColor: theme.color(element.effectiveForeground, default: "text"))
@@ -156,7 +168,15 @@ private final class DictatorNativeTextField: NSObject, LoomNativeTextInput, NSTe
         field.isEnabled = !element.style.disabled
         field.setAccessibilityLabel(element.style.accessibilityLabel.isEmpty ? element.style.placeholder : element.style.accessibilityLabel)
         let incoming = element.style.text
-        if field.stringValue != incoming && field.currentEditor() == nil {
+        if incoming == lastEmittedText {
+            lastEmittedText = nil
+            return
+        }
+        lastEmittedText = nil
+        if field.stringValue != incoming {
+            if let editor = field.currentEditor() as? NSTextView {
+                editor.string = incoming
+            }
             field.stringValue = incoming
         }
     }
@@ -175,6 +195,7 @@ private final class DictatorNativeTextField: NSObject, LoomNativeTextInput, NSTe
             text = String(text.prefix(limit))
             field.stringValue = text
         }
+        lastEmittedText = text
         changed(.string(text))
     }
 

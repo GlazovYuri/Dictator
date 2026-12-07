@@ -1488,9 +1488,15 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private var loomPageView: DictatorLoomPageView?
 
     private func hostedView(for target: Section) -> NSView? {
-        if let page = DictatorLoomPages.makePage(for: target, controller: staged, invalidate: { [weak self] in
-            self?.scheduleReload()
-        }), let view = try? DictatorLoomPageView(page: page, frame: root.content.frame) {
+        if let page = DictatorLoomPages.makePage(
+            for: target,
+            controller: staged,
+            memoryState: memory,
+            modelState: model,
+            invalidate: { [weak self] in
+                self?.scheduleReload()
+            }
+        ), let view = try? DictatorLoomPageView(page: page, frame: root.content.frame) {
             loomPageView = view
             return view
         }

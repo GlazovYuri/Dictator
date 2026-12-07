@@ -29,7 +29,7 @@ SettingsPage {
             }
         }
         if hasCursorServer {
-            RowDivider()
+            RowDivider(inset: 52)
             SettingsRow(icon: "icon:cursorarrow.motionlines:accent", title: l10n("permissionPages.show.the.agent.s.cursor"), subtitle: l10n("permissionPages.a.small.blue.cursor.shows.where.the.agent")) {
                 Toggle(value: cursorEnabled).onChange { emit("setCursorEnabled", newValue) }.accessibilityLabel(l10n("permissionPages.show.the.agent.s.cursor")).id("cursor-enabled")
             }
@@ -44,7 +44,7 @@ SettingsPage {
                     RowDivider()
                 }
                 SettingsRow(title: item.title, subtitle: item.subtitle) {
-                    Segments(titles: ruleTitles, selected: item.selected).onChange { emit("setScriptRule", item.id, newValue) }.accessibilityLabel(item.title).id("script-\(item.id)")
+                    Segments(titles: ruleTitles, selected: item.selected, compact: true).onChange { emit("setScriptRule", item.id, newValue) }.accessibilityLabel(item.title).id("script-\(item.id)")
                 }
             }.fillWidth()
         }
@@ -56,7 +56,7 @@ SettingsPage {
             for item, i in slice(remembered, 0, 100) key item.id {
                 VStack(spacing: 0, alignment: .leading) {
                     if i > 0 {
-                        RowDivider()
+                        RowDivider(inset: 52)
                     }
                     SettingsRow(icon: item.icon, title: item.title, subtitle: item.subtitle) {
                         SecondaryButton(title: forgetTitle).onTap { emit("forgetRemembered", item.id) }.accessibilityLabel("\(forgetTitle) \(item.title)").id("forget-\(item.id)")

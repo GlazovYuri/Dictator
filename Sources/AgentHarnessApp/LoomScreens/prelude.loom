@@ -1,41 +1,46 @@
-let pageInset = 24
-let cardRadius = 12
+let pageInset = 20
+let pageMaxWidth = 720
+let cardRadius = 10
 let rowPadH = 14
 let rowPadV = 11
 
 component SettingsPage {
     ScrollView {
-        VStack(spacing: 0, alignment: .leading) {
-            content
-        }.padding(top: 16, bottom: 28, leading: pageInset, trailing: pageInset).fillWidth()
+        HStack(spacing: 0, alignment: .top) {
+            Spacer()
+            VStack(spacing: 0, alignment: .leading) {
+                content
+            }.padding(top: 0, bottom: 28, leading: pageInset, trailing: pageInset).fillWidth().frame(maxWidth: pageMaxWidth + pageInset * 2)
+            Spacer()
+        }.fillWidth()
     }.fillWidth().background(.groupedBackground)
 }
 
 component PageHeader(icon = "", title, subtitle = "") {
-    HStack(spacing: 12, alignment: .center) {
-        if icon != "" {
-            Image(icon).frame(width: 28, height: 28)
-        }
-        VStack(spacing: 2, alignment: .leading) {
-            Text(title).font(.title).color(.text)
-            if subtitle != "" {
-                Text(subtitle).font(.callout).color(.secondary)
+    VStack(spacing: 4, alignment: .leading) {
+        HStack(spacing: 12, alignment: .center) {
+            if icon != "" {
+                Image(icon).frame(width: 28, height: 28)
             }
+            Text(title).font(.title).color(.text)
+            Spacer()
+        }.fillWidth()
+        if subtitle != "" {
+            Text(subtitle).font(.body).color(.secondary)
         }
-        Spacer()
-    }.padding(top: 6, bottom: 16).fillWidth()
+    }.padding(top: 28, bottom: 14).fillWidth()
 }
 
 component SectionCaption(text) {
-    Text(text).font(.caption).color(.secondary).padding(top: 16, bottom: 6, leading: rowPadH, trailing: rowPadH)
+    Text(text).font(.caption).color(.text).padding(top: 16, bottom: 6, leading: 4, trailing: 4)
 }
 
 component SectionNote(text) {
-    Text(text).font(.caption).color(.secondary).padding(top: 6, bottom: 6, leading: rowPadH, trailing: rowPadH)
+    Text(text).font(.footnote).color(.secondary).padding(top: 6, bottom: 6, leading: 4, trailing: 4)
 }
 
 component SectionError(text) {
-    Text(text).font(.caption).color(.red).padding(top: 6, bottom: 6, leading: rowPadH, trailing: rowPadH)
+    Text(text).font(.footnote).color(.red).padding(top: 6, bottom: 6, leading: 4, trailing: 4)
 }
 
 component SectionGap(height = 14) {
@@ -45,7 +50,7 @@ component SectionGap(height = 14) {
 component SettingsCard {
     VStack(spacing: 0, alignment: .leading) {
         content
-    }.fillWidth().background(.card).cornerRadius(cardRadius).border(.separator, 1)
+    }.fillWidth().background(.card).cornerRadius(cardRadius)
 }
 
 component RowDivider(inset = 14) {
@@ -67,10 +72,12 @@ component RowText(title, subtitle = "") {
     }
 }
 
-component SettingsRow(icon = "", title = "", subtitle = "") {
+component SettingsRow(icon = "", title = "", subtitle = "", indented = false) {
     HStack(spacing: 12, alignment: .center) {
         if icon != "" {
             RowIcon(image: icon)
+        } else if indented {
+            Spacer().frame(width: 26, height: 1)
         }
         RowText(title: title, subtitle: subtitle)
         Spacer()
@@ -80,18 +87,18 @@ component SettingsRow(icon = "", title = "", subtitle = "") {
 
 component PrimaryButton(title, enabled = true) {
     Button {
-        Text(title).font(.body).color(.accentText).padding(h: 12, v: 6)
-    }.background(.accent).cornerRadius(8).opacity(enabled ? 1 : 0.5).disabled(!enabled)
+        Text(title).font(.subheadline).color(.accentText).padding(h: 14, v: 5)
+    }.frame(minHeight: 26).background(.accent).cornerRadius(13).opacity(enabled ? 1 : 0.5).disabled(!enabled)
 }
 
 component SecondaryButton(title, enabled = true) {
     Button {
-        Text(title).font(.body).color(.text).padding(h: 12, v: 6)
-    }.background(.surface).cornerRadius(8).border(.separator, 1).opacity(enabled ? 1 : 0.5).disabled(!enabled)
+        Text(title).font(.subheadline).color(.text).padding(h: 14, v: 5)
+    }.frame(minHeight: 26).background(.surface).cornerRadius(13).opacity(enabled ? 1 : 0.5).disabled(!enabled)
 }
 
 component DestructiveButton(title, enabled = true) {
     Button {
-        Text(title).font(.body).color(.red).padding(h: 12, v: 6)
-    }.background(.red, opacity: 0.12).cornerRadius(8).opacity(enabled ? 1 : 0.5).disabled(!enabled)
+        Text(title).font(.subheadline).color(.red).padding(h: 14, v: 5)
+    }.frame(minHeight: 26).background(.surface).cornerRadius(13).opacity(enabled ? 1 : 0.5).disabled(!enabled)
 }
