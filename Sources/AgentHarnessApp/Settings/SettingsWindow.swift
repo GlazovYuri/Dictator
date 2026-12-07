@@ -1491,8 +1491,13 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         if let page = DictatorLoomPages.makePage(
             for: target,
             controller: staged,
+            dictationState: dictation,
             memoryState: memory,
             modelState: model,
+            telegramState: telegramPage,
+            telegramActivity: telegramActivity,
+            computerState: computer,
+            anchor: { [weak self] in self?.root },
             invalidate: { [weak self] in
                 self?.scheduleReload()
             }
@@ -1850,7 +1855,11 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         }
         playEffects()
         root.updateTopBar()
-        hostComputer(section == .computer ? controller.computerTab : nil)
+        if loomPageView == nil {
+            hostComputer(section == .computer ? controller.computerTab : nil)
+        } else {
+            updatePoller()
+        }
         watchTelegramActivity()
         root.showToast(message) { [weak stage] in
             if stage?.message == message {

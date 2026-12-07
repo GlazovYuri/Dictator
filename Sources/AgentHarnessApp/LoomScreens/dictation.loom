@@ -1,0 +1,325 @@
+state enabled = false
+state showsSetup = false
+state showsReopen = false
+
+state permissions = []
+
+state shortcutSubtitle = ""
+state shortcutCapsText = ""
+state shortcutButtonTitle = ""
+state shortcutButtonEnabled = true
+state shortcutRecording = false
+
+state showsShortcutSide = false
+state shortcutSideSubtitle = ""
+state shortcutSideTitles = []
+state shortcutSideIndex = 1
+
+state shortcutModeSubtitle = ""
+state shortcutModeTitle = ""
+
+state showsCancelShortcut = false
+state cancelSubtitle = ""
+state cancelCapsText = ""
+state cancelButtonTitle = ""
+state cancelButtonEnabled = true
+state cancelRecording = false
+state showsCancelDefault = false
+
+state engineSubtitle = ""
+state engineTitle = ""
+state languageTitle = ""
+
+state whisperSubtitle = ""
+state whisperMode = "none"
+state whisperButtonTitle = ""
+state whisperButtonEnabled = false
+
+state tinySubtitle = ""
+state tinyMode = "none"
+state tinyButtonTitle = ""
+state tinyButtonEnabled = false
+
+state installs = []
+state showsLog = false
+
+state cleanUp = false
+state cleanUpSubtitle = ""
+
+state moreOptions = false
+
+state microphoneTitle = ""
+state avoidBluetoothMicrophone = true
+state releaseMicrophoneWhileIdle = true
+
+state sounds = true
+state soundVolume = 0.5
+state muteOtherAudio = false
+state hudPositionTitle = ""
+state showsHudPlacement = true
+state hudPlacementTitle = ""
+state processingLookTitle = ""
+
+state typeAsYouSpeak = true
+state restoreClipboard = true
+state copyOnly = false
+
+component MenuButton(title) {
+    Button {
+        HStack(spacing: 6, alignment: .center) {
+            Text(title).font(.subheadline).color(.text)
+            Image("disclosure").frame(width: 10, height: 10)
+        }.padding(top: 5, bottom: 5, leading: 14, trailing: 12)
+    }.frame(minHeight: 26).background(.surface).cornerRadius(13)
+}
+
+component KeycapPill(text, dimmed = false) {
+    HStack(spacing: 0, alignment: .center) {
+        Text(text).font(.subheadline).color(.text).padding(h: 9, v: 4)
+    }.frame(minHeight: 26).background(.surface).cornerRadius(7).opacity(dimmed ? 0.65 : 1)
+}
+
+SettingsPage {
+    PageHeader(icon: "icon:waveform:dictation", title: l10n("dictationPage.dictation"), subtitle: l10n("dictationPage.hold.a.shortcut.in.any.app.speak.and"))
+
+    SettingsCard {
+        SettingsRow(icon: "icon:waveform:dictation", title: l10n("dictationPage.dictate.anywhere"), subtitle: l10n("dictationPage.hold.the.shortcut.in.any.app.then.talk")) {
+            Toggle(value: enabled).onChange { emit("setEnabled", newValue) }.accessibilityLabel(l10n("dictationPage.dictate.anywhere")).id("dictation-enabled")
+        }
+        if showsSetup {
+            RowDivider(inset: 52)
+            SettingsRow(icon: "icon:sparkles:accent", title: l10n("dictationOnboardingView.set.up.dictation"), subtitle: l10n("dictationPage.a.short.tour.permissions.your.language.and.a")) {
+                SecondaryButton(title: l10n("dictationPage.set.up")).onTap { emit("showOnboarding") }.accessibilityLabel(l10n("dictationPage.set.up")).id("dictation-setup")
+            }
+        }
+        if showsReopen {
+            RowDivider(inset: 52)
+            SettingsRow(icon: "icon:exclamationmark.triangle.fill:rose", title: l10n("dictationPage.dictator.s.shortcut.didn.t.start"), subtitle: l10n("dictationPage.reopening.dictator.usually.fixes.it")) {
+                SecondaryButton(title: l10n("dictationPage.reopen.dictator")).onTap { emit("reopen") }.accessibilityLabel(l10n("dictationPage.reopen.dictator")).id("dictation-reopen")
+            }
+        }
+    }
+
+    if count(permissions) > 0 {
+        SectionCaption(text: l10n("dictationPage.permissions.needed")).id("permissions-caption")
+        SettingsCard {
+            for item, i in slice(permissions, 0, 10) key item.id {
+                VStack(spacing: 0, alignment: .leading) {
+                    if i > 0 {
+                        RowDivider(inset: 52)
+                    }
+                    SettingsRow(icon: item.icon, title: item.title, subtitle: item.subtitle) {
+                        if item.buttonTitle != "" {
+                            SecondaryButton(title: item.buttonTitle).onTap { emit("allowPermission", item.id) }.accessibilityLabel("\(item.buttonTitle) \(item.title)").id("permission-action-\(item.id)")
+                        }
+                    }.id("permission-\(item.id)")
+                }.fillWidth()
+            }
+        }
+    }
+
+    SectionCaption(text: l10n("dictationPage.shortcut")).id("shortcut-caption")
+    SettingsCard {
+        SettingsRow(icon: "icon:keyboard:dictation", title: l10n("dictationPage.shortcut"), subtitle: shortcutSubtitle) {
+            HStack(spacing: 8, alignment: .center) {
+                if shortcutCapsText != "" {
+                    KeycapPill(text: shortcutCapsText, dimmed: shortcutRecording).id("shortcut-caps")
+                }
+                SecondaryButton(title: shortcutButtonTitle, enabled: shortcutButtonEnabled).onTap { emit("toggleShortcutRecorder") }.accessibilityLabel(shortcutButtonTitle).id("shortcut-record")
+            }
+        }.id("shortcut-row")
+
+        if showsShortcutSide {
+            RowDivider(inset: 52)
+            SettingsRow(icon: "icon:arrow.left.and.right:gray", title: l10n("shortcutRecorder.side"), subtitle: shortcutSideSubtitle) {
+                Segments(titles: shortcutSideTitles, selected: shortcutSideIndex, compact: true).onChange { emit("setShortcutSide", newValue) }.accessibilityLabel(l10n("shortcutRecorder.side")).id("shortcut-side")
+            }
+        }
+
+        RowDivider(inset: 52)
+        SettingsRow(icon: "icon:hand.tap.fill:violet", title: l10n("dictationPage.shortcut.mode"), subtitle: shortcutModeSubtitle) {
+            MenuButton(title: shortcutModeTitle).onTap { emit("openShortcutModeMenu") }.accessibilityLabel(l10n("dictationPage.shortcut.mode")).accessibilityValue(shortcutModeTitle).id("shortcut-mode")
+        }
+
+        if showsCancelShortcut {
+            RowDivider(inset: 52)
+            SettingsRow(icon: "icon:xmark.circle.fill:rose", title: l10n("hUDLabView.cancel"), subtitle: cancelSubtitle) {
+                HStack(spacing: 8, alignment: .center) {
+                    if cancelCapsText != "" {
+                        KeycapPill(text: cancelCapsText, dimmed: cancelRecording).id("cancel-caps")
+                    }
+                    SecondaryButton(title: cancelButtonTitle, enabled: cancelButtonEnabled).onTap { emit("toggleCancelRecorder") }.accessibilityLabel(cancelButtonTitle).id("cancel-record")
+                }
+            }.id("cancel-row")
+
+            if showsCancelDefault {
+                RowDivider(inset: 52)
+                SettingsRow(icon: "icon:arrow.uturn.backward:gray", title: l10n("dictationPage.cancel.shortcut"), subtitle: l10n("dictationPage.changed.from.the.default")) {
+                    SecondaryButton(title: l10n("dictationPage.restore.default")).onTap { emit("restoreCancelDefault") }.accessibilityLabel(l10n("dictationPage.restore.default")).id("cancel-restore-default")
+                }
+            }
+        }
+    }
+
+    SectionCaption(text: l10n("dictationPage.speech")).id("speech-caption")
+    SettingsCard {
+        SettingsRow(icon: "icon:text.bubble.fill:mint", title: l10n("dictationPage.engine"), subtitle: engineSubtitle) {
+            MenuButton(title: engineTitle).onTap { emit("openEngineMenu") }.accessibilityLabel(l10n("dictationPage.engine")).accessibilityValue(engineTitle).id("speech-engine")
+        }
+
+        RowDivider(inset: 52)
+        SettingsRow(icon: "icon:globe:accent", title: l10n("dictationOnboardingView.language")) {
+            HStack(spacing: 8, alignment: .center) {
+                Text(languageTitle).font(.body).color(.secondary)
+                Image("mark:chevron.right:gray").frame(width: 8, height: 12)
+            }
+        }.onTap { emit("pickLanguage") }.accessibilityLabel(l10n("dictationOnboardingView.language")).accessibilityValue(languageTitle).id("speech-language")
+
+        RowDivider(inset: 52)
+        SettingsRow(icon: "icon:waveform.badge.mic:violet", title: l10n("dictationOnboardingView.whisper.backup"), subtitle: whisperSubtitle) {
+            if whisperMode == "spinner" {
+                Spinner().id("whisper-spinner")
+            } else if whisperMode == "mark" {
+                Image("mark:checkmark.circle.fill:mint").frame(width: 20, height: 20).accessibilityLabel(l10n("dictationOnboardingView.installed")).id("whisper-installed")
+            } else if whisperMode == "button" {
+                SecondaryButton(title: whisperButtonTitle, enabled: whisperButtonEnabled).onTap { emit("whisperAction") }.accessibilityLabel(whisperButtonTitle).id("whisper-action")
+            }
+        }.id("whisper-row")
+
+        RowDivider(inset: 52)
+        SettingsRow(icon: "icon:waveform:accent", title: "tinyasr", subtitle: tinySubtitle) {
+            if tinyMode == "spinner" {
+                Spinner().id("tinyasr-spinner")
+            } else if tinyMode == "button" {
+                SecondaryButton(title: tinyButtonTitle, enabled: tinyButtonEnabled).onTap { emit("tinyAction") }.accessibilityLabel(tinyButtonTitle).id("tinyasr-action")
+            }
+        }.id("tinyasr-row")
+    }
+
+    for item in slice(installs, 0, 4) key item.id {
+        VStack(spacing: 0, alignment: .leading) {
+            SectionGap(height: 8)
+            SettingsCard {
+                if item.mode == "active" {
+                    if item.hasFraction {
+                        Progress(item.fraction).tint(.accent).fillWidth().padding(h: rowPadH, v: 8).accessibilityLabel(item.label).id("install-\(item.id)-bar")
+                        RowDivider()
+                    }
+                    SettingsRow(title: item.label, subtitle: item.step) {
+                        HStack(spacing: 8, alignment: .center) {
+                            if !item.hasFraction {
+                                Spinner().id("install-\(item.id)-spinner")
+                            }
+                            Text(item.elapsed).font(.body).color(.secondary)
+                            if item.canCancel {
+                                SecondaryButton(title: l10n("hUDLabView.cancel")).onTap { emit("cancelInstall") }.accessibilityLabel(l10n("hUDLabView.cancel")).id("install-\(item.id)-cancel")
+                            }
+                        }
+                    }.id("install-\(item.id)-status")
+                } else if item.mode == "failed" {
+                    SettingsRow(icon: "icon:exclamationmark:rose", title: item.label, subtitle: item.failureNote) {
+                        HStack(spacing: 8, alignment: .center) {
+                            SecondaryButton(title: l10n("dictationOnboardingView.retry")).onTap { emit("retryInstall", item.id) }.accessibilityLabel(l10n("dictationOnboardingView.retry")).id("install-\(item.id)-retry")
+                            if item.hasLog {
+                                SecondaryButton(title: showsLog ? l10n("pluginsPage.hide.log") : l10n("pluginsPage.show.log")).onTap { emit("toggleInstallLog") }.accessibilityLabel(showsLog ? l10n("pluginsPage.hide.log") : l10n("pluginsPage.show.log")).id("install-\(item.id)-log-toggle")
+                            }
+                        }
+                    }.id("install-\(item.id)-failed")
+                    if showsLog && item.logText != "" {
+                        RowDivider(inset: 52)
+                        SettingsRow(title: item.logText, indented: true).id("install-\(item.id)-log")
+                    }
+                } else if item.mode == "cancelled" {
+                    SettingsRow(title: item.label) {
+                        SecondaryButton(title: l10n("pluginsPage.install.again")).onTap { emit("retryInstall", item.id) }.accessibilityLabel(l10n("pluginsPage.install.again")).id("install-\(item.id)-again")
+                    }.id("install-\(item.id)-cancelled")
+                }
+            }
+        }.fillWidth()
+    }
+
+    SectionCaption(text: l10n("dictationPage.after.you.speak")).id("cleanup-caption")
+    SettingsCard {
+        SettingsRow(icon: "icon:wand.and.stars:violet", title: l10n("dictationPage.clean.up.with.ai"), subtitle: cleanUpSubtitle) {
+            Toggle(value: cleanUp).onChange { emit("setCleanUp", newValue) }.accessibilityLabel(l10n("dictationPage.clean.up.with.ai")).id("dictation-cleanup")
+        }
+    }
+
+    SectionGap()
+    SettingsCard {
+        SettingsRow(icon: "icon:ellipsis:gray", title: l10n("dictationPage.more.options"), subtitle: l10n("dictationPage.microphone.sounds.and.pasting")) {
+            Image("disclosure").frame(width: 14, height: 14).rotation(moreOptions ? 180 : 0).animation(0.2)
+        }.onTap { emit("toggleMoreOptions") }.accessibilityLabel(l10n("dictationPage.more.options")).accessibilityValue(moreOptions ? l10n("settingsRows.expanded") : l10n("settingsRows.collapsed")).id("more-options")
+    }
+
+    if moreOptions {
+        SectionCaption(text: l10n("dictationOnboardingView.microphone")).id("microphone-caption")
+        SettingsCard {
+            SettingsRow(icon: "icon:mic.fill:rose", title: l10n("dictationPage.device")) {
+                MenuButton(title: microphoneTitle).onTap { emit("openMicrophoneMenu") }.accessibilityLabel(l10n("dictationPage.device")).accessibilityValue(microphoneTitle).id("microphone-device")
+            }
+
+            RowDivider(inset: 52)
+            SettingsRow(icon: "icon:headphones:accent", title: l10n("dictationPage.use.the.mac.s.microphone.instead.of.bluetooth"), subtitle: l10n("dictationPage.bluetooth.headsets.sound.worse.while.their.mic.is")) {
+                Toggle(value: avoidBluetoothMicrophone).onChange { emit("setAvoidBluetoothMicrophone", newValue) }.accessibilityLabel(l10n("dictationPage.use.the.mac.s.microphone.instead.of.bluetooth")).id("microphone-avoid-bluetooth")
+            }
+
+            RowDivider(inset: 52)
+            SettingsRow(icon: releaseMicrophoneWhileIdle ? "icon:mic.badge.xmark:mint" : "icon:mic.circle.fill:amber", title: l10n("dictationPage.microphone.is.on"), subtitle: releaseMicrophoneWhileIdle ? l10n("dictationPage.only.while.you.dictate.it.opens.when.you") : l10n("dictationPage.all.the.time.so.the.first.word.is")) {
+                MenuButton(title: releaseMicrophoneWhileIdle ? l10n("dictationPage.only.while.dictating") : l10n("dictationPage.always")).onTap { emit("openMicrophoneUseMenu") }.accessibilityLabel(l10n("dictationPage.microphone.is.on")).accessibilityValue(releaseMicrophoneWhileIdle ? l10n("dictationPage.only.while.dictating") : l10n("dictationPage.always")).id("microphone-use")
+            }
+        }
+
+        SectionCaption(text: l10n("dictationPage.feedback")).id("feedback-caption")
+        SettingsCard {
+            SettingsRow(icon: "icon:speaker.wave.2.fill:mint", title: l10n("dictationPage.sounds"), subtitle: l10n("dictationPage.a.soft.tone.when.dictation.starts.stops.and")) {
+                Toggle(value: sounds).onChange { emit("setSounds", newValue) }.accessibilityLabel(l10n("dictationPage.sounds")).id("feedback-sounds")
+            }
+
+            RowDivider(inset: 52)
+            SettingsRow(icon: "icon:speaker.fill:gray", title: l10n("dictationPage.volume")) {
+                Slider(soundVolume, min: 0, max: 1).tint(.accent).frame(width: 200, height: 22).opacity(sounds ? 1 : 0.45).disabled(!sounds).onChange { emit("setSoundVolume", newValue) }.accessibilityLabel(l10n("dictationPage.volume")).accessibilityValue("\(round(soundVolume * 100))%").id("feedback-volume")
+            }
+
+            RowDivider(inset: 52)
+            SettingsRow(icon: "icon:speaker.slash.fill:gray", title: l10n("dictationPage.mute.other.sounds"), subtitle: l10n("dictationPage.music.and.videos.go.quiet.while.you.dictate")) {
+                Toggle(value: muteOtherAudio).onChange { emit("setMuteOtherAudio", newValue) }.accessibilityLabel(l10n("dictationPage.mute.other.sounds")).id("feedback-mute-other")
+            }
+
+            RowDivider(inset: 52)
+            SettingsRow(icon: "icon:rectangle.topthird.inset.filled:accent", title: l10n("dictationPage.indicator.position")) {
+                MenuButton(title: hudPositionTitle).onTap { emit("openHudPositionMenu") }.accessibilityLabel(l10n("dictationPage.indicator.position")).accessibilityValue(hudPositionTitle).id("feedback-hud-position")
+            }
+
+            if showsHudPlacement {
+                RowDivider(inset: 52)
+                SettingsRow(icon: "icon:menubar.rectangle:violet", title: l10n("hUDLabView.placement")) {
+                    MenuButton(title: hudPlacementTitle).onTap { emit("openHudPlacementMenu") }.accessibilityLabel(l10n("hUDLabView.placement")).accessibilityValue(hudPlacementTitle).id("feedback-hud-placement")
+                }
+            }
+
+            RowDivider(inset: 52)
+            SettingsRow(icon: "icon:circle.grid.3x3.fill:dictation", title: l10n("dictationPage.processing.look")) {
+                MenuButton(title: processingLookTitle).onTap { emit("openProcessingLookMenu") }.accessibilityLabel(l10n("dictationPage.processing.look")).accessibilityValue(processingLookTitle).id("feedback-processing-look")
+            }
+        }
+
+        SectionCaption(text: l10n("dictationPage.pasting")).id("pasting-caption")
+        SettingsCard {
+            SettingsRow(icon: "icon:character.cursor.ibeam:accent", title: l10n("dictationPage.type.as.you.speak"), subtitle: cleanUp ? l10n("dictationPage.words.appear.where.you.type.while.you.talk") : l10n("dictationPage.words.appear.where.you.type.while.you.talk.372")) {
+                Toggle(value: typeAsYouSpeak).onChange { emit("setTypeAsYouSpeak", newValue) }.accessibilityLabel(l10n("dictationPage.type.as.you.speak")).id("pasting-type-as-you-speak")
+            }
+
+            RowDivider(inset: 52)
+            SettingsRow(icon: "icon:doc.on.clipboard:violet", title: l10n("dictationPage.restore.the.clipboard.after.pasting"), subtitle: l10n("dictationPage.what.you.copied.comes.back.a.moment.after")) {
+                Toggle(value: restoreClipboard).onChange { emit("setRestoreClipboard", newValue) }.accessibilityLabel(l10n("dictationPage.restore.the.clipboard.after.pasting")).id("pasting-restore-clipboard")
+            }
+
+            RowDivider(inset: 52)
+            SettingsRow(icon: "icon:doc.on.doc:gray", title: l10n("dictationPage.copy.instead.of.pasting"), subtitle: l10n("dictationPage.your.words.go.to.the.clipboard.and.you")) {
+                Toggle(value: copyOnly).onChange { emit("setCopyOnly", newValue) }.accessibilityLabel(l10n("dictationPage.copy.instead.of.pasting")).id("pasting-copy-only")
+            }
+        }
+        SectionNote(text: l10n("dictationPage.speech.becomes.text.on.this.mac.and.audio")).id("pasting-note")
+    }
+}

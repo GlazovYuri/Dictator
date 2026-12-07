@@ -1,0 +1,578 @@
+import AppKit
+import HarnessCore
+import LoomCore
+import LoomUI
+import XCTest
+@testable import AgentHarnessApp
+
+@MainActor
+final class DictationLoomPageTests: XCTestCase {
+    private var tempDirectory: URL!
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        try SettingsPagesTests.prepareAssets()
+        SettingsTheme.apply()
+        DictatorLoomCatalog.clearCache()
+        tempDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("dictation-loom-tests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDirectory, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        if let tempDirectory {
+            try? FileManager.default.removeItem(at: tempDirectory)
+        }
+        try super.tearDownWithError()
+    }
+
+    private func makeStore() -> DictationSettingsStore {
+        let url = tempDirectory.appendingPathComponent("dictation-\(UUID().uuidString).json")
+        return DictationSettingsStore(url: url)
+    }
+
+    private func previewState(named name: String) throws -> HarnessController.PreviewState {
+        try XCTUnwrap(SettingsPagesTests.states.first { $0.0 == name }?.1, "Missing preview state \(name)")
+    }
+
+    private func recordField(_ field: String, in record: Value) -> Value? {
+        guard case let .record(fields) = record else { return nil }
+        return fields[field]
+    }
+
+    func testDictationDocumentCompiles() throws {
+        let document = try DictatorLoomCatalog.document(id: "dictation")
+        XCTAssertFalse(document.nodes.isEmpty)
+
+        let slotNames = Set(document.state.map(\.name))
+        let expected: Set<String> = [
+            "enabled",
+            "showsSetup",
+            "showsReopen",
+            "permissions",
+            "shortcutSubtitle",
+            "shortcutCapsText",
+            "shortcutButtonTitle",
+            "shortcutButtonEnabled",
+            "shortcutRecording",
+            "showsShortcutSide",
+            "shortcutSideSubtitle",
+            "shortcutSideTitles",
+            "shortcutSideIndex",
+            "shortcutModeSubtitle",
+            "shortcutModeTitle",
+            "showsCancelShortcut",
+            "cancelSubtitle",
+            "cancelCapsText",
+            "cancelButtonTitle",
+            "cancelButtonEnabled",
+            "cancelRecording",
+            "showsCancelDefault",
+            "engineSubtitle",
+            "engineTitle",
+            "languageTitle",
+            "whisperSubtitle",
+            "whisperMode",
+            "whisperButtonTitle",
+            "whisperButtonEnabled",
+            "tinySubtitle",
+            "tinyMode",
+            "tinyButtonTitle",
+            "tinyButtonEnabled",
+            "installs",
+            "showsLog",
+            "cleanUp",
+            "cleanUpSubtitle",
+            "moreOptions",
+            "microphoneTitle",
+            "avoidBluetoothMicrophone",
+            "releaseMicrophoneWhileIdle",
+            "sounds",
+            "soundVolume",
+            "muteOtherAudio",
+            "hudPositionTitle",
+            "showsHudPlacement",
+            "hudPlacementTitle",
+            "processingLookTitle",
+            "typeAsYouSpeak",
+            "restoreClipboard",
+            "copyOnly"
+        ]
+        XCTAssertTrue(expected.isSubset(of: slotNames))
+    }
+
+    func testRendersAndSyncsAcrossPreviewStates() throws {
+        for (name, preview) in SettingsPagesTests.states {
+            let controller = HarnessController.preview(preview)
+            let store = makeStore()
+            let page = DictationLoomPage(controller: controller, store: store, invalidate: {})
+            let view = try DictatorLoomPageView(page: page, frame: NSMakeRect(0, 0, 720, 600))
+
+            view.layoutSubtreeIfNeeded()
+            view.loomView.updateNow()
+            view.syncState()
+            view.updateTheme()
+
+            XCTAssertEqual(view.page.screenID, "dictation", name)
+            XCTAssertEqual(view.loomView.runtime.value(of: "enabled"), .bool(store.settings.enabled), name)
+            XCTAssertEqual(view.loomView.runtime.value(of: "showsSetup"), .bool(!store.settings.onboarding.complete), name)
+            XCTAssertEqual(view.loomView.runtime.value(of: "moreOptions"), .bool(false), name)
+            XCTAssertEqual(view.loomView.runtime.value(of: "cleanUp"), .bool(store.settings.cleanUp), name)
+            XCTAssertEqual(view.loomView.runtime.value(of: "sounds"), .bool(store.settings.sounds), name)
+            XCTAssertEqual(view.loomView.runtime.value(of: "soundVolume"), .double(store.settings.soundVolume), name)
+            XCTAssertEqual(view.loomView.runtime.value(of: "typeAsYouSpeak"), .bool(store.settings.typesAsYouSpeak), name)
+            XCTAssertEqual(view.loomView.runtime.value(of: "restoreClipboard"), .bool(store.settings.restoreClipboard), name)
+            XCTAssertEqual(view.loomView.runtime.value(of: "copyOnly"), .bool(store.settings.copyOnly), name)
+        }
+    }
+
+    func testTopCardAndPermissionRowsAndActions() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let store = makeStore()
+        var invalidations = 0
+        var enabledCalls: [Bool] = []
+        var onboardingCalls = 0
+        var reopenCalls = 0
+        var allowedKinds: [DictationPermissionKind] = []
+        var listenerFailed = true
+        var permissionStatus = DictationPermissionStatus(
+            microphone: .needsRequest,
+            accessibility: .needsSettings,
+            speechRecognition: .needsRestart
+        )
+
+        let page = DictationLoomPage(controller: controller, store: store, invalidate: { invalidations += 1 })
+        page.isListenerFailed = { listenerFailed }
+        page.readPermissions = { permissionStatus }
+        page.setEnabled = { enabledCalls.append($0) }
+        page.showOnboarding = { onboardingCalls += 1 }
+        page.reopenDictation = { reopenCalls += 1 }
+        page.allowPermission = { allowedKinds.append($0) }
+
+        let view = try DictatorLoomPageView(page: page)
+        view.layoutSubtreeIfNeeded()
+        view.loomView.updateNow()
+
+        XCTAssertEqual(view.loomView.runtime.value(of: "showsSetup"), .bool(true))
+        XCTAssertEqual(view.loomView.runtime.value(of: "showsReopen"), .bool(true))
+
+        guard case let .list(items)? = view.loomView.runtime.value(of: "permissions") else {
+            return XCTFail("Expected permissions list")
+        }
+        XCTAssertEqual(items.count, 3)
+        XCTAssertEqual(recordField("id", in: items[0]), .string("microphone"))
+        XCTAssertEqual(recordField("buttonTitle", in: items[0]), .string(L10n.tr("dictationOnboardingView.allow")))
+        XCTAssertEqual(recordField("id", in: items[1]), .string("accessibility"))
+        XCTAssertEqual(recordField("buttonTitle", in: items[1]), .string(L10n.tr("dictationOnboardingView.allow")))
+        XCTAssertEqual(recordField("id", in: items[2]), .string("speechRecognition"))
+        XCTAssertEqual(recordField("buttonTitle", in: items[2]), .string(""))
+        if case let .string(speechSubtitle)? = recordField("subtitle", in: items[2]) {
+            XCTAssertTrue(speechSubtitle.hasSuffix(L10n.tr("dictationPage.needs.a.restart")))
+        } else {
+            XCTFail("Expected speech subtitle")
+        }
+
+        store.accessibilityStale = true
+        view.syncState()
+        if case let .list(staleItems)? = view.loomView.runtime.value(of: "permissions") {
+            XCTAssertEqual(recordField("buttonTitle", in: staleItems[1]), .string(L10n.tr("dictationOnboardingView.still.grey.fix.it")))
+            XCTAssertEqual(recordField("subtitle", in: staleItems[1]), .string(L10n.tr("dictationPage.an.older.entry.for.this.app.can.keep")))
+        } else {
+            XCTFail("Expected permissions list after stale update")
+        }
+
+        page.handle(event: "setEnabled", args: [.bool(true)])
+        page.handle(event: "showOnboarding", args: [])
+        page.handle(event: "reopen", args: [])
+        page.handle(event: "allowPermission", args: [.string("microphone")])
+        page.handle(event: "allowPermission", args: [.string("accessibility")])
+        page.handle(event: "allowPermission", args: [.string("speechRecognition")])
+
+        XCTAssertEqual(enabledCalls, [true])
+        XCTAssertEqual(onboardingCalls, 1)
+        XCTAssertEqual(reopenCalls, 1)
+        XCTAssertEqual(allowedKinds, [.microphone, .accessibility, .speechRecognition])
+        XCTAssertGreaterThanOrEqual(invalidations, 4)
+
+        listenerFailed = false
+        store.update { $0.onboarding.complete = true }
+        permissionStatus = DictationPermissionStatus(microphone: .ready, accessibility: .ready, speechRecognition: .ready)
+        view.syncState()
+
+        XCTAssertEqual(view.loomView.runtime.value(of: "showsSetup"), .bool(false))
+        XCTAssertEqual(view.loomView.runtime.value(of: "showsReopen"), .bool(false))
+        XCTAssertEqual(view.loomView.runtime.value(of: "permissions"), .list([]))
+    }
+
+    func testShortcutRecorderSideModeAndCancelFlows() throws {
+        let controller = HarnessController.preview(try previewState(named: "ready"))
+        let store = makeStore()
+        let pageState = DictationPageState()
+        defer {
+            pageState.shortcut.stop()
+            pageState.cancel.stop()
+        }
+
+        var invalidations = 0
+        var presentedMenu: [DictatorLoomMenuItem] = []
+
+        let page = DictationLoomPage(controller: controller, state: pageState, store: store, invalidate: { invalidations += 1 })
+        page.presentMenu = { presentedMenu = $0 }
+
+        let view = try DictatorLoomPageView(page: page)
+        view.layoutSubtreeIfNeeded()
+        view.loomView.updateNow()
+
+        // Default shortcut is Option (standalone modifier), so side selector is shown.
+        XCTAssertEqual(view.loomView.runtime.value(of: "showsShortcutSide"), .bool(true))
+        XCTAssertEqual(view.loomView.runtime.value(of: "showsCancelShortcut"), .bool(false))
+        XCTAssertEqual(view.loomView.runtime.value(of: "shortcutRecording"), .bool(false))
+
+        // Start and stop main shortcut recorder.
+        page.handle(event: "toggleShortcutRecorder", args: [])
+        view.syncState()
+        XCTAssertEqual(pageState.shortcut.phase, .recording)
+        XCTAssertEqual(view.loomView.runtime.value(of: "shortcutRecording"), .bool(true))
+        XCTAssertEqual(
+            view.loomView.runtime.value(of: "shortcutButtonTitle"),
+            .string(L10n.tr("shortcutRecorder.press.shortcut"))
+        )
+
+        page.handle(event: "toggleShortcutRecorder", args: [])
+        view.syncState()
+        XCTAssertEqual(pageState.shortcut.phase, .idle)
+        XCTAssertEqual(view.loomView.runtime.value(of: "shortcutRecording"), .bool(false))
+
+        // Change standalone modifier side via Segments event.
+        page.handle(event: "setShortcutSide", args: [.int(0)])
+        view.syncState()
+        XCTAssertEqual(store.settings.shortcut.standaloneSide, .left)
+        XCTAssertEqual(view.loomView.runtime.value(of: "shortcutSideIndex"), .int(0))
+
+        page.handle(event: "setShortcutSide", args: [.int(2)])
+        view.syncState()
+        XCTAssertEqual(store.settings.shortcut.standaloneSide, .right)
+        XCTAssertEqual(view.loomView.runtime.value(of: "shortcutSideIndex"), .int(2))
+
+        // Open shortcut mode menu and pick .tap so cancel shortcut appears.
+        page.handle(event: "openShortcutModeMenu", args: [])
+        XCTAssertEqual(presentedMenu.count, DictationShortcutMode.allCases.count)
+        let tapIndex = try XCTUnwrap(DictationShortcutMode.allCases.firstIndex(of: .tap))
+        presentedMenu[tapIndex].action()
+        view.syncState()
+
+        XCTAssertEqual(store.settings.mode, .tap)
+        XCTAssertEqual(view.loomView.runtime.value(of: "showsCancelShortcut"), .bool(true))
+        XCTAssertEqual(view.loomView.runtime.value(of: "showsCancelDefault"), .bool(false))
+
+        // Toggle cancel recorder on and off.
+        page.handle(event: "toggleCancelRecorder", args: [])
+        view.syncState()
+        XCTAssertEqual(pageState.cancel.phase, .recording)
+        XCTAssertEqual(view.loomView.runtime.value(of: "cancelRecording"), .bool(true))
+
+        page.handle(event: "toggleCancelRecorder", args: [])
+        view.syncState()
+        XCTAssertEqual(pageState.cancel.phase, .idle)
+
+        // Custom cancel binding shows Restore Default and clicking restores it.
+        store.update { $0.cancel = .option }
+        view.syncState()
+        XCTAssertEqual(view.loomView.runtime.value(of: "showsCancelDefault"), .bool(true))
+
+        page.handle(event: "restoreCancelDefault", args: [])
+        view.syncState()
+        XCTAssertEqual(store.settings.cancel, .cancelDefault)
+        XCTAssertEqual(view.loomView.runtime.value(of: "showsCancelDefault"), .bool(false))
+
+        // Double-tap mode on a modifier-only shortcut shows its unavailable reason.
+        let doubleTapIndex = try XCTUnwrap(DictationShortcutMode.allCases.firstIndex(of: .doubleTap))
+        page.handle(event: "selectShortcutMode", args: [.int(doubleTapIndex)])
+        view.syncState()
+        XCTAssertEqual(
+            view.loomView.runtime.value(of: "shortcutModeSubtitle"),
+            .string(DictationShortcutMode.doubleTap.unavailableReason(for: store.settings.shortcut) ?? "")
+        )
+        XCTAssertGreaterThan(invalidations, 0)
+    }
+
+    func testSpeechEngineLanguageWhisperTinyasrAndInstallProgress() throws {
+        var preview = try previewState(named: "ready")
+        preview.provisioned = true
+        let controller = HarnessController.preview(preview)
+        let store = makeStore()
+        let pageState = DictationPageState()
+
+        var engineStatus: DictationPageEngineStatus = .ready
+        var whisperStatus: DictationWhisperStatus = .notInstalled
+        var tinyStatus: DictationTinyStatus = .notInstalled
+        var installWhisperCalls = 0
+        var installTinyCalls: [Bool] = []
+        var retryTinyCalls = 0
+        var startAgentCalls = 0
+        var cancelInstallCalls = 0
+        var activeProgress: [String: PluginInstallProgress] = [:]
+        var presentedMenu: [DictatorLoomMenuItem] = []
+        var pickedLanguageArgs: (String, [SettingsPickerController.Option], String, (String) -> Void)?
+
+        var providers = DictationPageProviders()
+        providers.engine = { engineStatus }
+        providers.whisper = { whisperStatus }
+        providers.tiny = { tinyStatus }
+        providers.languages = {
+            [
+                DictationChoice(id: "en-US", title: "English (United States)"),
+                DictationChoice(id: "ru-RU", title: "Russian (Russia)")
+            ]
+        }
+        providers.engineLanguages = { "English, Russian" }
+        providers.installWhisper = { installWhisperCalls += 1 }
+        providers.installTiny = { installTinyCalls.append($0) }
+        providers.retryTiny = { retryTinyCalls += 1 }
+        providers.startAgent = { startAgentCalls += 1 }
+        store.providers = providers
+
+        let page = DictationLoomPage(controller: controller, state: pageState, store: store, invalidate: {})
+        page.readInstallProgress = { activeProgress[$0] }
+        page.cancelInstall = { cancelInstallCalls += 1 }
+        page.presentMenu = { presentedMenu = $0 }
+        page.presentLanguagePicker = { title, options, selected, _, choose in
+            pickedLanguageArgs = (title, options, selected, choose)
+        }
+
+        let view = try DictatorLoomPageView(page: page)
+        view.layoutSubtreeIfNeeded()
+        view.loomView.updateNow()
+
+        XCTAssertEqual(view.loomView.runtime.value(of: "engineSubtitle"), .string("English, Russian"))
+        XCTAssertEqual(view.loomView.runtime.value(of: "whisperMode"), .string("button"))
+        XCTAssertEqual(view.loomView.runtime.value(of: "whisperButtonEnabled"), .bool(true))
+        XCTAssertEqual(view.loomView.runtime.value(of: "tinyMode"), .string("button"))
+        XCTAssertEqual(view.loomView.runtime.value(of: "tinyButtonEnabled"), .bool(true))
+
+        // Engine menu selection.
+        page.handle(event: "openEngineMenu", args: [])
+        XCTAssertEqual(presentedMenu.count, 4)
+        presentedMenu[2].action()
+        view.syncState()
+        XCTAssertEqual(store.settings.engine, .whisper)
+        XCTAssertEqual(
+            view.loomView.runtime.value(of: "engineTitle"),
+            .string(L10n.tr("dictationOnboardingView.whisper.in.the.agent.s.vm"))
+        )
+
+        // Language picker selection and invalid-id guard.
+        page.handle(event: "pickLanguage", args: [])
+        let pickerArgs = try XCTUnwrap(pickedLanguageArgs)
+        XCTAssertEqual(pickerArgs.1.map(\.id), ["", "en-US", "ru-RU"])
+        pickerArgs.3("ru-RU")
+        view.syncState()
+        XCTAssertEqual(store.settings.locale, "ru-RU")
+        XCTAssertEqual(view.loomView.runtime.value(of: "languageTitle"), .string("Russian (Russia)"))
+
+        page.handle(event: "selectLanguage", args: [.string("xx-UNKNOWN")])
+        XCTAssertEqual(store.settings.locale, "ru-RU")
+
+        page.handle(event: "selectLanguage", args: [.string("")])
+        view.syncState()
+        XCTAssertNil(store.settings.locale)
+        XCTAssertEqual(view.loomView.runtime.value(of: "languageTitle"), .string(L10n.tr("dictationOnboardingView.automatic")))
+
+        // Whisper & tinyasr actions across statuses.
+        page.handle(event: "whisperAction", args: [])
+        page.handle(event: "tinyAction", args: [])
+        XCTAssertEqual(installWhisperCalls, 1)
+        XCTAssertEqual(installTinyCalls, [false])
+
+        whisperStatus = .agentStopped
+        tinyStatus = .ready("abcdef123456")
+        engineStatus = .downloading(0.42)
+        store.refreshStatus()
+        view.syncState()
+
+        XCTAssertEqual(view.loomView.runtime.value(of: "engineSubtitle"), .string(L10n.tr("dictationPage.downloading", L10n.argument(42))))
+        XCTAssertEqual(view.loomView.runtime.value(of: "tinyButtonTitle"), .string(L10n.tr("dictationPage.update.to.latest")))
+
+        page.handle(event: "whisperAction", args: [])
+        page.handle(event: "tinyAction", args: [])
+        XCTAssertEqual(startAgentCalls, 1)
+        XCTAssertEqual(installTinyCalls, [false, true])
+
+        // Active install progress enables ticking and shows progress bar + cancel action.
+        var whisperProgress = PluginInstallProgress(plugin: "whisper", name: "Whisper", stage: .model)
+        whisperProgress.apply(.guest("\(PluginInstallProgress.marker) stage=model bytes=50000000 total=100000000"))
+        activeProgress["whisper"] = whisperProgress
+        view.syncState()
+
+        XCTAssertTrue(pageState.ticks)
+        XCTAssertEqual(view.loomView.runtime.value(of: "whisperMode"), .string("spinner"))
+        if case let .list(installs)? = view.loomView.runtime.value(of: "installs"), let first = installs.first {
+            XCTAssertEqual(recordField("id", in: first), .string("whisper"))
+            XCTAssertEqual(recordField("mode", in: first), .string("active"))
+            XCTAssertEqual(recordField("hasFraction", in: first), .bool(true))
+        } else {
+            XCTFail("Expected active whisper install record")
+        }
+
+        page.handle(event: "cancelInstall", args: [])
+        XCTAssertEqual(cancelInstallCalls, 1)
+
+        // Failed tinyasr install while tiny is already ready shows kept-working note and log toggle.
+        activeProgress.removeAll()
+        var tinyProgress = PluginInstallProgress(plugin: HarnessPlugins.tinyasrId, name: "tinyasr", stage: .installing)
+        tinyProgress.apply(.guest("compiler error on line 42"))
+        tinyProgress.apply(.failed("build failed"))
+        activeProgress[HarnessPlugins.tinyasrId] = tinyProgress
+        view.syncState()
+
+        XCTAssertFalse(pageState.ticks)
+        if case let .list(installs)? = view.loomView.runtime.value(of: "installs"), let first = installs.first {
+            XCTAssertEqual(recordField("mode", in: first), .string("failed"))
+            XCTAssertEqual(
+                recordField("failureNote", in: first),
+                .string(L10n.tr("dictationPage.the.version.you.have.keeps.working"))
+            )
+            XCTAssertEqual(recordField("hasLog", in: first), .bool(true))
+            XCTAssertEqual(recordField("logText", in: first), .string(""))
+        } else {
+            XCTFail("Expected failed tinyasr install record")
+        }
+
+        page.handle(event: "toggleInstallLog", args: [])
+        view.syncState()
+        XCTAssertTrue(pageState.showsLog)
+        XCTAssertEqual(view.loomView.runtime.value(of: "showsLog"), .bool(true))
+        if case let .list(installs)? = view.loomView.runtime.value(of: "installs"), let first = installs.first {
+            XCTAssertEqual(recordField("logText", in: first), .string("compiler error on line 42"))
+        }
+
+        page.handle(event: "retryInstall", args: [.string(HarnessPlugins.tinyasrId)])
+        page.handle(event: "retryInstall", args: [.string("whisper")])
+        XCTAssertEqual(retryTinyCalls, 1)
+        XCTAssertEqual(installWhisperCalls, 2)
+    }
+
+    func testCleanUpMoreOptionsRevealMicrophoneFeedbackAndPasting() throws {
+        var preview = try previewState(named: "ready")
+        preview.model = "gpt-5"
+        let controller = HarnessController.preview(preview)
+        let store = makeStore()
+        let pageState = DictationPageState()
+
+        var providers = DictationPageProviders()
+        providers.microphones = {
+            [
+                DictationChoice(id: "mic-1", title: "Studio Mic"),
+                DictationChoice(id: "mic-2", title: "USB Headset")
+            ]
+        }
+        store.providers = providers
+
+        var presentedMenu: [DictatorLoomMenuItem] = []
+        var aiStatus = "available"
+        let page = DictationLoomPage(controller: controller, state: pageState, store: store, invalidate: {})
+        page.presentMenu = { presentedMenu = $0 }
+        page.onDeviceAIStatus = { aiStatus }
+
+        let view = try DictatorLoomPageView(page: page)
+        view.layoutSubtreeIfNeeded()
+        view.loomView.updateNow()
+
+        // Clean up toggle and on-device vs cloud route text.
+        if case let .string(subtitle)? = view.loomView.runtime.value(of: "cleanUpSubtitle") {
+            XCTAssertTrue(subtitle.contains(L10n.tr("dictationPage.it.tries.this.mac.first.when.apple.intelligence", L10n.argument("gpt-5"))))
+        } else {
+            XCTFail("Expected cleanUpSubtitle")
+        }
+
+        aiStatus = "unavailable"
+        page.handle(event: "setCleanUp", args: [.bool(true)])
+        view.syncState()
+        XCTAssertTrue(store.settings.cleanUp)
+        XCTAssertEqual(view.loomView.runtime.value(of: "cleanUp"), .bool(true))
+        if case let .string(subtitle)? = view.loomView.runtime.value(of: "cleanUpSubtitle") {
+            XCTAssertTrue(subtitle.contains(L10n.tr("dictationPage.the.text.goes.to.so.the.agent.has", L10n.argument("gpt-5"))))
+        }
+
+        // Reveal expands moreOptions on "dictation.microphone".
+        XCTAssertEqual(view.loomView.runtime.value(of: "moreOptions"), .bool(false))
+        view.reveal("dictation.microphone")
+        XCTAssertTrue(pageState.moreOptions)
+        XCTAssertEqual(view.loomView.runtime.value(of: "moreOptions"), .bool(true))
+
+        // Toggle moreOptions collapses and re-expands.
+        page.handle(event: "toggleMoreOptions", args: [])
+        view.syncState()
+        XCTAssertEqual(view.loomView.runtime.value(of: "moreOptions"), .bool(false))
+        page.handle(event: "toggleMoreOptions", args: [])
+        view.syncState()
+        XCTAssertEqual(view.loomView.runtime.value(of: "moreOptions"), .bool(true))
+
+        // Microphone device menu, Bluetooth toggle, and microphone-use menu.
+        page.handle(event: "openMicrophoneMenu", args: [])
+        XCTAssertEqual(presentedMenu.count, 3)
+        presentedMenu[1].action()
+        view.syncState()
+        XCTAssertEqual(store.settings.microphone, "mic-1")
+        XCTAssertEqual(view.loomView.runtime.value(of: "microphoneTitle"), .string("Studio Mic"))
+
+        page.handle(event: "setAvoidBluetoothMicrophone", args: [.bool(false)])
+        view.syncState()
+        XCTAssertFalse(store.settings.avoidBluetoothMicrophone)
+
+        page.handle(event: "openMicrophoneUseMenu", args: [])
+        XCTAssertEqual(presentedMenu.count, 2)
+        presentedMenu[1].action()
+        view.syncState()
+        XCTAssertFalse(store.settings.releaseMicrophoneWhileIdle)
+        XCTAssertEqual(view.loomView.runtime.value(of: "releaseMicrophoneWhileIdle"), .bool(false))
+
+        // Feedback: sounds guard, volume clamping while enabled, mute other audio, HUD position/placement, processing look.
+        page.handle(event: "setSounds", args: [.bool(false)])
+        let volumeBeforeDisabled = store.settings.soundVolume
+        page.handle(event: "setSoundVolume", args: [.double(1.5)])
+        page.handle(event: "setMuteOtherAudio", args: [.bool(true)])
+        view.syncState()
+        XCTAssertFalse(store.settings.sounds)
+        XCTAssertEqual(store.settings.soundVolume, volumeBeforeDisabled)
+        XCTAssertTrue(store.settings.muteOtherAudio)
+
+        page.handle(event: "setSounds", args: [.bool(true)])
+        page.handle(event: "setSoundVolume", args: [.double(1.5)])
+        XCTAssertEqual(store.settings.soundVolume, 1.0)
+        page.handle(event: "setSoundVolume", args: [.double(-0.2)])
+        XCTAssertEqual(store.settings.soundVolume, 0.0)
+
+        page.handle(event: "openHudPositionMenu", args: [])
+        XCTAssertEqual(presentedMenu.count, 3)
+        presentedMenu[1].action() // .bottom
+        view.syncState()
+        XCTAssertEqual(store.settings.hudPosition, .bottom)
+        XCTAssertEqual(view.loomView.runtime.value(of: "showsHudPlacement"), .bool(false))
+
+        page.handle(event: "selectHudPosition", args: [.int(0)]) // .top
+        view.syncState()
+        XCTAssertEqual(view.loomView.runtime.value(of: "showsHudPlacement"), .bool(true))
+
+        page.handle(event: "openHudPlacementMenu", args: [])
+        XCTAssertGreaterThanOrEqual(presentedMenu.count, 2)
+        presentedMenu[1].action() // .menuBar
+        view.syncState()
+        XCTAssertEqual(store.settings.hudPlacement, .menuBar)
+
+        page.handle(event: "openProcessingLookMenu", args: [])
+        XCTAssertEqual(presentedMenu.count, 3)
+        presentedMenu[2].action() // .sweep
+        view.syncState()
+        XCTAssertEqual(store.settings.processingLook, .sweep)
+
+        // Pasting toggles.
+        page.handle(event: "setTypeAsYouSpeak", args: [.bool(false)])
+        page.handle(event: "setRestoreClipboard", args: [.bool(false)])
+        page.handle(event: "setCopyOnly", args: [.bool(true)])
+        view.syncState()
+        XCTAssertFalse(store.settings.typesAsYouSpeak)
+        XCTAssertFalse(store.settings.restoreClipboard)
+        XCTAssertTrue(store.settings.copyOnly)
+    }
+}

@@ -269,4 +269,22 @@ final class SettingsPickerController: ModalViewController {
             choose(option.id)
         }
     }
+
+    @MainActor
+    static func present(
+        title: String,
+        options: [Option],
+        selectedID: String?,
+        copy: Copy,
+        choose: @escaping (String) -> Void
+    ) {
+        let picker = SettingsPickerController(
+            title: title,
+            options: options,
+            selectedID: selectedID,
+            copy: copy,
+            choose: choose
+        )
+        showModal(with: picker, for: SettingsWindow.present())
+    }
 }

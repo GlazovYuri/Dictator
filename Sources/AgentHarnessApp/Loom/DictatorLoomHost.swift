@@ -62,10 +62,22 @@ protocol DictatorLoomPage: AnyObject {
     func makeState() -> [String: Value]
     func handle(event: String, args: [Value])
     func reveal(_ focus: String)
+    func makeMedia(name: String) -> NSView?
 }
 
 extension DictatorLoomPage {
     func reveal(_ focus: String) {}
+    func makeMedia(name: String) -> NSView? { nil }
+}
+
+private final class DictatorHostedMediaControl: LoomNativeControl {
+    let view: NSView
+
+    init(view: NSView) {
+        self.view = view
+    }
+
+    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
 }
 
 @MainActor
@@ -85,6 +97,12 @@ final class DictatorLoomPageView: NSView {
             initialState: initialState,
             frame: NSRect(origin: .zero, size: frame.size),
             native: context,
+            media: { [weak page] element, _ in
+                MainActor.assumeIsolated {
+                    guard let page, let hosted = page.makeMedia(name: element.style.image) else { return nil }
+                    return DictatorHostedMediaControl(view: hosted)
+                }
+            },
             trust: .app
         )
         self.lastState = initialState
@@ -112,7 +130,7 @@ final class DictatorLoomPageView: NSView {
         let next = page.makeState()
         var changed = false
         for (key, value) in next {
-            if lastState[key] != value {
+            if lastState[key] != value || loomView.runtime.value(of: key) != value {
                 loomView.runtime.set(key, value)
                 changed = true
             }

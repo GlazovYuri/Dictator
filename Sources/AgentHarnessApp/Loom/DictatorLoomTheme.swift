@@ -77,6 +77,10 @@ enum DictatorLoomTheme {
             "gray": colors.grayIcon.cgColor,
             "teal": Section.computer.nsColor.cgColor,
             "indigo": SettingsColors.violet.cgColor,
+            "meterMint": SettingsTheme.tint(SettingsColors.mint).cgColor,
+            "meterViolet": SettingsTheme.tint(SettingsColors.violet).cgColor,
+            "meterAmber": SettingsTheme.tint(SettingsColors.amber).cgColor,
+            "meterRose": SettingsTheme.tint(SettingsColors.rose).cgColor,
             "white": NSColor.white.cgColor,
             "black": NSColor.black.cgColor,
             "clear": NSColor.clear.cgColor
@@ -119,6 +123,32 @@ enum DictatorLoomTheme {
 }
 
 @MainActor
+struct DictatorLoomMenuItem {
+    let title: String
+    let selected: Bool
+    let destructive: Bool
+    let enabled: Bool
+    let separatorBefore: Bool
+    let action: @MainActor () -> Void
+
+    init(
+        _ title: String,
+        selected: Bool = false,
+        destructive: Bool = false,
+        enabled: Bool = true,
+        separatorBefore: Bool = false,
+        action: @escaping @MainActor () -> Void
+    ) {
+        self.title = title
+        self.selected = selected
+        self.destructive = destructive
+        self.enabled = enabled
+        self.separatorBefore = separatorBefore
+        self.action = action
+    }
+}
+
+@MainActor
 enum DictatorLoomMenu {
     static func present(_ menu: ContextMenu, selectedItem: NSMenuItem? = nil) {
         if let event = NSApp.currentEvent, let view = event.window?.contentView ?? NSApp.keyWindow?.contentView {
@@ -126,6 +156,94 @@ enum DictatorLoomMenu {
             return
         }
         menu.popUp(positioning: selectedItem, at: NSEvent.mouseLocation, in: nil)
+    }
+
+    static func present(items: [DictatorLoomMenuItem]) {
+        let menu = ContextMenu()
+        var selectedItem: NSMenuItem?
+        for entry in items {
+            if entry.separatorBefore && !menu.items.isEmpty {
+                menu.addItem(ContextSeparatorItem())
+            }
+            let item = ContextMenuItem(
+                entry.title,
+                handler: {
+                    MainActor.assumeIsolated {
+                        entry.action()
+                    }
+                },
+                state: entry.selected ? .on : nil,
+                itemMode: entry.destructive ? .destruct : .normal
+            )
+            item.isEnabled = entry.enabled
+            if entry.selected {
+                selectedItem = item
+            }
+            menu.addItem(item)
+        }
+        present(menu, selectedItem: selectedItem)
+    }
+}
+
+@MainActor
+final class DictatorLogScrollView: NSView {
+    private let scroll = NSScrollView()
+    private let textView = NSTextView()
+    private var lastText = ""
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.cornerRadius = 10
+        layer?.masksToBounds = true
+
+        scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = false
+        scroll.drawsBackground = false
+        scroll.borderType = .noBorder
+        scroll.autoresizingMask = [.width, .height]
+
+        textView.isEditable = false
+        textView.isSelectable = true
+        textView.isRichText = false
+        textView.drawsBackground = false
+        textView.textContainerInset = NSSize(width: 12, height: 10)
+        textView.font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width]
+        textView.textContainer?.widthTracksTextView = true
+
+        scroll.documentView = textView
+        addSubview(scroll)
+        applyTheme()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layout() {
+        super.layout()
+        scroll.frame = bounds
+    }
+
+    func applyTheme() {
+        let colors = presentation.colors
+        layer?.backgroundColor = colors.background.cgColor
+        scroll.appearance = NSAppearance(named: colors.isDark ? .darkAqua : .aqua)
+        textView.textColor = colors.text
+    }
+
+    func update(_ text: String) {
+        applyTheme()
+        guard text != lastText else { return }
+        let atBottom = scroll.documentVisibleRect.maxY >= (scroll.documentView?.bounds.maxY ?? 0) - 24
+        lastText = text
+        textView.string = text
+        if atBottom {
+            textView.scrollToEndOfDocument(nil)
+        }
     }
 }
 

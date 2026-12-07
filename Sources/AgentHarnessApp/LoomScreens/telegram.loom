@@ -1,0 +1,366 @@
+state tabTitles = []
+state activityTab = false
+
+state hasReset = false
+state resetSubtitle = ""
+state hasRestorable = false
+state reviewingRestore = false
+state restoreCaption = ""
+state restoreGrants = []
+
+state botHasToken = false
+state botEnabled = false
+state botStatus = ""
+state botTokenSubtitle = ""
+state botTokenInput = ""
+state botHasUsername = false
+state botOwnerMode = "unpaired"
+state botOwnerTitle = ""
+state botOwnerSubtitle = ""
+state botCanPair = false
+
+state botTopicsEnabled = false
+state botTopicsReady = false
+state botTopicsSubtitle = ""
+state botTopicsUsersCreate = true
+state botTopicsSidebar = true
+
+state botGuest = false
+state botGuestSubtitle = ""
+state botInline = false
+state botInlineSubtitle = ""
+state botInlineFeedback = false
+state botInlineFeedbackSubtitle = ""
+state botGroupsSubtitle = ""
+
+state telegramEnabled = true
+state fullAccess = false
+state ruleTitles = []
+state actions = []
+state maxMessages = 30
+state maxMessagesText = "30"
+state maxMessagesSubtitle = ""
+state savedMessagesIndex = 1
+state blockedChats = []
+state blockChatInput = ""
+state alwaysAllowed = []
+
+state activityTotal = 0
+state activitySummary = ""
+state activityDays = []
+state activityMoreCount = 0
+state activityMoreTitle = ""
+state activityOlderNote = ""
+
+func submitBotToken() {
+    if botTokenInput != "" {
+        emit("saveBotToken", botTokenInput)
+    }
+}
+
+func submitBlockChat() {
+    let chat = trim(blockChatInput)
+    if chat != "" {
+        blockChatInput = ""
+        emit("blockChat", chat)
+    }
+}
+
+SettingsPage {
+    let cancelTitle = l10n("hUDLabView.cancel")
+    let removeTitle = l10n("modelPage.remove")
+    let saveTitle = l10n("hUDLabView.save")
+    let checkAgainTitle = l10n("telegramBotSetup.check.again")
+    let openBotFatherTitle = l10n("telegramBotSetup.open.botfather")
+    let forgetTitle = l10n("permissionPages.forget")
+    let showAllTitle = l10n("memoryPage.show.all")
+    let exportTitle = l10n("telegramActivityPage.export")
+    let clearTitle = l10n("computerPage.clear")
+
+    PageHeader(icon: "icon:paperplane.fill:telegram", title: "Telegram", subtitle: l10n("settingsWindow.what.the.agent.may.do.in.telegram.for"))
+
+    HStack(spacing: 0, alignment: .center) {
+        Segments(titles: tabTitles, selected: activityTab ? 1 : 0, compact: true).onChange { emit("selectTab", newValue) }.accessibilityLabel("Telegram").id("telegram-tabs")
+        Spacer()
+    }.fillWidth()
+
+    if activityTab {
+        SectionGap(height: 12)
+        SettingsCard {
+            SettingsRow(icon: "icon:list.bullet.rectangle.portrait.fill:telegram", title: l10n("settingsTips.activity.log"), subtitle: activitySummary) {
+                HStack(spacing: 8, alignment: .center) {
+                    SecondaryButton(title: exportTitle, enabled: activityTotal > 0).onTap { emit("exportActivity") }.accessibilityLabel(exportTitle).id("activity-export")
+                    DestructiveButton(title: clearTitle, enabled: activityTotal > 0).onTap { emit("clearActivity") }.accessibilityLabel(clearTitle).id("activity-clear")
+                }
+            }.id("activity-log")
+        }
+        SectionNote(text: l10n("telegramActivityPage.every.message.edit.deletion.and.other.change.your")).id("activity-note")
+
+        for day in slice(activityDays, 0, 500) key day.id {
+            VStack(spacing: 0, alignment: .leading) {
+                SectionCaption(text: day.title).id(day.id)
+                SettingsCard {
+                    for entry, i in slice(day.items, 0, 500) key entry.id {
+                        VStack(spacing: 0, alignment: .leading) {
+                            if i > 0 {
+                                RowDivider(inset: 52)
+                            }
+                            SettingsRow(icon: entry.icon, title: entry.title, subtitle: entry.subtitle).id(entry.id)
+                        }.fillWidth()
+                    }
+                }
+            }.fillWidth()
+        }
+
+        if activityMoreCount > 0 {
+            SectionGap(height: 16)
+            SettingsCard {
+                SettingsRow(title: activityMoreTitle) {
+                    SecondaryButton(title: showAllTitle).onTap { emit("showAllActivity") }.accessibilityLabel(showAllTitle).id("activity-show-all")
+                }.id("activity-more")
+            }
+        } else if activityOlderNote != "" {
+            SectionNote(text: activityOlderNote).id("activity-older")
+        }
+    } else {
+        if hasReset {
+            SectionCaption(text: l10n("settingsWindow.reset.caption")).id("reset-caption")
+            SettingsCard {
+                SettingsRow(icon: "icon:exclamationmark.triangle.fill:amber", title: l10n("settingsWindow.reset.title"), subtitle: resetSubtitle) {
+                    HStack(spacing: 8, alignment: .center) {
+                        if hasRestorable {
+                            SecondaryButton(title: l10n("settingsWindow.reset.restore")).onTap { emit("reviewRestore") }.accessibilityLabel(l10n("settingsWindow.reset.restore")).id("reset-restore")
+                        }
+                        SecondaryButton(title: l10n("settingsWindow.reset.keep")).onTap { emit("keepReset") }.accessibilityLabel(l10n("settingsWindow.reset.keep")).id("reset-keep")
+                    }
+                }.id("reset-notice")
+            }
+
+            if reviewingRestore && hasRestorable {
+                SectionCaption(text: restoreCaption).id("restore-caption")
+                SettingsCard {
+                    for grant, i in slice(restoreGrants, 0, 200) key grant.id {
+                        VStack(spacing: 0, alignment: .leading) {
+                            if i > 0 {
+                                RowDivider()
+                            }
+                            SettingsRow(title: grant.title, subtitle: grant.subtitle).id("restore-\(grant.id)")
+                        }.fillWidth()
+                    }
+                    if count(restoreGrants) > 0 {
+                        RowDivider()
+                    }
+                    SettingsRow(title: count(restoreGrants) == 0 ? l10n("settingsWindow.reset.review.same") : l10n("settingsWindow.reset.review.question")) {
+                        HStack(spacing: 8, alignment: .center) {
+                            SecondaryButton(title: cancelTitle).onTap { emit("cancelRestore") }.accessibilityLabel(cancelTitle).id("restore-cancel")
+                            SecondaryButton(title: l10n("settingsWindow.reset.review.apply")).onTap { emit("applyRestore") }.accessibilityLabel(l10n("settingsWindow.reset.review.apply")).id("restore-apply")
+                        }
+                    }.id("restore-apply-row")
+                }
+                SectionNote(text: l10n("settingsWindow.reset.review.note")).id("restore-note")
+            } else {
+                SectionNote(text: hasRestorable ? l10n("settingsWindow.reset.note") : l10n("settingsWindow.reset.note.no.file")).id("reset-note")
+            }
+        }
+
+        SectionCaption(text: l10n("section.remote.control.bot")).id("bot-caption")
+        SettingsCard {
+            SettingsRow(icon: "icon:iphone.radiowaves.left.and.right:accent", title: l10n("settingsWindow.reach.dictator.from.your.phone"), subtitle: botStatus) {
+                Toggle(value: botEnabled).onChange { emit("setBotEnabled", newValue) }.disabled(!botHasToken).accessibilityLabel(l10n("settingsWindow.reach.dictator.from.your.phone")).id("bot-switch")
+            }
+
+            if botHasToken {
+                RowDivider(inset: 52)
+                SettingsRow(title: l10n("settingsWindow.bot.token"), subtitle: botTokenSubtitle, indented: true) {
+                    DestructiveButton(title: removeTitle).onTap { emit("removeBotToken") }.accessibilityLabel("\(removeTitle) \(l10n("settingsWindow.bot.token"))").id("bot-token-remove")
+                }.id("bot-token")
+
+                RowDivider(inset: 52)
+                if botOwnerMode == "paired" {
+                    SettingsRow(title: botOwnerTitle, subtitle: l10n("settingsWindow.only.this.account.can.use.the.bot"), indented: true) {
+                        DestructiveButton(title: l10n("settingsWindow.unpair")).onTap { emit("unpairBot") }.accessibilityLabel(l10n("settingsWindow.unpair")).id("bot-unpair")
+                    }.id("bot-owner")
+                } else if botOwnerMode == "pairing" {
+                    SettingsRow(title: botOwnerTitle, subtitle: botOwnerSubtitle, indented: true) {
+                        HStack(spacing: 8, alignment: .center) {
+                            SecondaryButton(title: l10n("computerPage.copy")).onTap { emit("copyPairingCommand") }.accessibilityLabel(l10n("computerPage.copy")).id("bot-pair-copy")
+                            if botHasUsername {
+                                SecondaryButton(title: l10n("settingsWindow.copy.link")).onTap { emit("copyPairingLink") }.accessibilityLabel(l10n("settingsWindow.copy.link")).id("bot-pair-copy-link")
+                            }
+                            SecondaryButton(title: cancelTitle).onTap { emit("cancelBotPairing") }.accessibilityLabel(cancelTitle).id("bot-pair-cancel")
+                        }
+                    }.id("bot-owner")
+                } else {
+                    SettingsRow(title: l10n("settingsWindow.not.paired"), subtitle: botOwnerSubtitle, indented: true) {
+                        SecondaryButton(title: l10n("settingsWindow.pair"), enabled: botCanPair).onTap { emit("beginBotPairing") }.accessibilityLabel(l10n("settingsWindow.pair")).id("bot-pair")
+                    }.id("bot-owner")
+                }
+            } else {
+                RowDivider(inset: 52)
+                HStack(spacing: 8, alignment: .center) {
+                    TextField(l10n("settingsWindow.bot.token.from.botfather"), text: $botTokenInput).secure().fillWidth().onTap { submitBotToken() }.accessibilityLabel(l10n("settingsWindow.bot.token.from.botfather")).id("bot-token-input")
+                    SecondaryButton(title: saveTitle).onTap { submitBotToken() }.accessibilityLabel(saveTitle).id("bot-token-save")
+                }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+            }
+        }
+
+        if botHasToken {
+            SectionCaption(text: l10n("telegramBotSetup.topics.caption")).id("bot-topics-caption")
+            SettingsCard {
+                SettingsRow(icon: botTopicsEnabled ? "icon:bubble.left.and.text.bubble.right.fill:mint" : "icon:bubble.left.and.text.bubble.right.fill:accent", title: l10n("telegramBotSetup.topics"), subtitle: botTopicsSubtitle) {
+                    Toggle(value: botTopicsEnabled).onChange { emit("setBotTopicsEnabled", newValue) }.disabled(!botTopicsReady).accessibilityLabel(l10n("telegramBotSetup.topics")).id("bot-topics")
+                }
+                if botTopicsEnabled {
+                    RowDivider(inset: 52)
+                    SettingsRow(title: l10n("telegramBotSetup.topics.create"), subtitle: l10n("telegramBotSetup.topics.create.subtitle"), indented: true) {
+                        Toggle(value: botTopicsUsersCreate).onChange { emit("setBotTopicsUsersCreate", newValue) }.disabled(!botTopicsReady).accessibilityLabel(l10n("telegramBotSetup.topics.create")).id("bot-topics-create")
+                    }
+                    RowDivider(inset: 52)
+                    SettingsRow(title: l10n("telegramBotSetup.topics.sidebar"), subtitle: l10n("telegramBotSetup.topics.sidebar.subtitle"), indented: true) {
+                        Toggle(value: botTopicsSidebar).onChange { emit("setBotTopicsSidebar", newValue) }.disabled(!botTopicsReady).accessibilityLabel(l10n("telegramBotSetup.topics.sidebar")).id("bot-topics-sidebar")
+                    }
+                }
+            }
+
+            SectionCaption(text: l10n("telegramBotSetup.caption")).id("bot-setup-caption")
+            SettingsCard {
+                SettingsRow(icon: botGuest ? "icon:person.crop.circle.badge.plus:mint" : "icon:person.crop.circle.badge.plus:violet", title: l10n("telegramBotSetup.guest"), subtitle: botGuestSubtitle) {
+                    if botGuest {
+                        Image("mark:checkmark.circle.fill:mint").frame(width: 20, height: 20).accessibilityLabel(l10n("telegramBotSetup.guest")).id("bot-guest-done")
+                    } else {
+                        HStack(spacing: 8, alignment: .center) {
+                            SecondaryButton(title: checkAgainTitle).onTap { emit("refreshBotIdentity") }.accessibilityLabel(checkAgainTitle).id("bot-guest-check")
+                            SecondaryButton(title: openBotFatherTitle).onTap { emit("openBotFatherApp") }.accessibilityLabel(openBotFatherTitle).id("bot-guest-botfather")
+                        }
+                    }
+                }.id("bot-guest")
+
+                RowDivider(inset: 52)
+                SettingsRow(icon: botInline ? "icon:at:mint" : "icon:at:amber", title: l10n("telegramBotSetup.inline"), subtitle: botInlineSubtitle) {
+                    if botInline {
+                        Image("mark:checkmark.circle.fill:mint").frame(width: 20, height: 20).accessibilityLabel(l10n("telegramBotSetup.inline")).id("bot-inline-done")
+                    } else {
+                        HStack(spacing: 8, alignment: .center) {
+                            SecondaryButton(title: checkAgainTitle).onTap { emit("refreshBotIdentity") }.accessibilityLabel(checkAgainTitle).id("bot-inline-check")
+                            SecondaryButton(title: openBotFatherTitle).onTap { emit("openBotFather") }.accessibilityLabel(openBotFatherTitle).id("bot-inline-botfather")
+                        }
+                    }
+                }.id("bot-inline")
+
+                RowDivider(inset: 52)
+                SettingsRow(icon: botInlineFeedback ? "icon:text.bubble.fill:mint" : "icon:text.bubble.fill:amber", title: l10n("telegramBotSetup.feedback"), subtitle: botInlineFeedbackSubtitle) {
+                    if botInlineFeedback {
+                        Image("mark:checkmark.circle.fill:mint").frame(width: 20, height: 20).accessibilityLabel(l10n("telegramBotSetup.feedback")).id("bot-feedback-done")
+                    } else {
+                        SecondaryButton(title: openBotFatherTitle).onTap { emit("openBotFather") }.accessibilityLabel(openBotFatherTitle).id("bot-feedback-botfather")
+                    }
+                }.id("bot-inline-feedback")
+
+                RowDivider(inset: 52)
+                SettingsRow(icon: "icon:person.3.fill:accent", title: l10n("telegramBotSetup.groups"), subtitle: botGroupsSubtitle) {
+                    SecondaryButton(title: l10n("telegramBotSetup.add.to.group"), enabled: botHasUsername).onTap { emit("addBotToGroup") }.accessibilityLabel(l10n("telegramBotSetup.add.to.group")).id("bot-groups")
+                }.id("bot-groups-row")
+            }
+        }
+        SectionNote(text: l10n("settingsWindow.create.a.bot.with.botfather.newbot.paste.its")).id("bot-note")
+
+        SectionCaption(text: l10n("settingsWindow.agent.in.telegram")).id("access-caption")
+        SettingsCard {
+            SettingsRow(icon: "icon:paperplane.fill:telegram", title: l10n("section.let.the.agent.use.telegram"), subtitle: l10n("settingsWindow.read.chats.send.messages.and.more.by.the")) {
+                Toggle(value: telegramEnabled).onChange { emit("setTelegramEnabled", newValue) }.accessibilityLabel(l10n("section.let.the.agent.use.telegram")).id("telegram-access")
+            }
+            RowDivider(inset: 52)
+            SettingsRow(icon: "icon:lock.open.fill:amber", title: l10n("section.full.access"), subtitle: l10n("settingsWindow.what.you.ask.for.runs.without.asking.sending")) {
+                Toggle(value: fullAccess).onChange { emit("setFullAccess", newValue) }.disabled(!telegramEnabled).accessibilityLabel(l10n("section.full.access")).id("telegram-full-access")
+            }
+        }
+        SectionNote(text: fullAccess ? l10n("settingsWindow.the.agent.can.read.send.forward.react.pin") : l10n("settingsWindow.telegram.enforces.the.rules.below.itself.secret.chats")).id("access-note")
+
+        SectionCaption(text: l10n("settingsWindow.actions")).id("actions-caption")
+        SettingsCard {
+            if !fullAccess {
+                for item, i in slice(actions, 0, 100) key item.id {
+                    VStack(spacing: 0, alignment: .leading) {
+                        if i > 0 {
+                            RowDivider()
+                        }
+                        SettingsRow(title: item.title, subtitle: item.subtitle) {
+                            Segments(titles: ruleTitles, selected: item.selected, compact: true).onChange { emit("setActionRule", item.id, newValue) }.accessibilityLabel(item.title).id("action-\(item.id)")
+                        }
+                    }.fillWidth()
+                }
+                if count(actions) > 0 {
+                    RowDivider()
+                }
+            }
+            SettingsRow(title: l10n("settingsWindow.messages.per.read"), subtitle: maxMessagesSubtitle) {
+                HStack(spacing: 0, alignment: .center) {
+                    Button {
+                        HStack(spacing: 0, alignment: .center) {
+                            Spacer()
+                            Text("−").font(.subheadline).color(.text)
+                            Spacer()
+                        }.frame(width: 30, height: 26)
+                    }.onTap { emit("stepMaxMessages", "dec") }.opacity(maxMessages > 5 ? 1 : 0.35).disabled(maxMessages <= 5).accessibilityLabel(l10n("settingsRows.decrease")).id("max-messages-dec")
+                    HStack(spacing: 0, alignment: .center) {
+                        Spacer()
+                        Text(maxMessagesText).font(.subheadline).color(.text)
+                        Spacer()
+                    }.frame(width: 40, height: 26).accessibilityLabel(maxMessagesText).id("max-messages-value")
+                    Button {
+                        HStack(spacing: 0, alignment: .center) {
+                            Spacer()
+                            Text("+").font(.subheadline).color(.text)
+                            Spacer()
+                        }.frame(width: 30, height: 26)
+                    }.onTap { emit("stepMaxMessages", "inc") }.opacity(maxMessages < 100 ? 1 : 0.35).disabled(maxMessages >= 100).accessibilityLabel(l10n("settingsRows.increase")).id("max-messages-inc")
+                }.frame(width: 100, height: 26).background(.surface).cornerRadius(13).id("max-messages-stepper")
+            }.id("max-messages")
+        }
+
+        SectionCaption(text: l10n("settingsWindow.saved.messages")).id("saved-caption")
+        SettingsCard {
+            SettingsRow(icon: "icon:bookmark.fill:accent", title: l10n("settingsWindow.saved.messages.read"), subtitle: l10n("settingsWindow.saved.messages.subtitle")) {
+                Segments(titles: ruleTitles, selected: savedMessagesIndex, compact: true).onChange { emit("setSavedMessages", newValue) }.accessibilityLabel(l10n("settingsWindow.saved.messages.read")).id("saved-messages")
+            }
+        }
+
+        SectionCaption(text: l10n("settingsWindow.blocked.chats")).id("blocked-caption")
+        SettingsCard {
+            for item, i in slice(blockedChats, 0, 200) key item.id {
+                VStack(spacing: 0, alignment: .leading) {
+                    if i > 0 {
+                        RowDivider()
+                    }
+                    SettingsRow(title: item.chat) {
+                        DestructiveButton(title: removeTitle).onTap { emit("unblockChat", item.chat) }.accessibilityLabel("\(removeTitle) \(item.chat)").id("unblock-\(item.id)")
+                    }
+                }.fillWidth()
+            }
+            if count(blockedChats) > 0 {
+                RowDivider()
+            }
+            HStack(spacing: 8, alignment: .center) {
+                TextField(l10n("settingsWindow.username.or.chat.id"), text: $blockChatInput).fillWidth().onTap { submitBlockChat() }.accessibilityLabel(l10n("settingsWindow.username.or.chat.id")).id("block-chat-input")
+                SecondaryButton(title: l10n("settingsWindow.block")).onTap { submitBlockChat() }.accessibilityLabel(l10n("settingsWindow.block")).id("block-chat-submit")
+            }.padding(h: rowPadH, v: rowPadV).fillWidth()
+        }
+
+        if count(alwaysAllowed) > 0 {
+            SectionCaption(text: l10n("settingsWindow.always.allowed")).id("always-caption")
+            SettingsCard {
+                for item, i in slice(alwaysAllowed, 0, 200) key item.id {
+                    VStack(spacing: 0, alignment: .leading) {
+                        if i > 0 {
+                            RowDivider(inset: 52)
+                        }
+                        SettingsRow(icon: "icon:checkmark.circle.fill:mint", title: item.title, subtitle: item.subtitle) {
+                            SecondaryButton(title: forgetTitle).onTap { emit("forgetAlways", item.action, item.chat) }.accessibilityLabel("\(forgetTitle) \(item.title)").id("forget-always-\(item.id)")
+                        }
+                    }.fillWidth()
+                }
+            }
+            SectionNote(text: l10n("settingsWindow.always.allowed.note")).id("always-note")
+        }
+    }
+}
