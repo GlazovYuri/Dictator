@@ -57,8 +57,7 @@ final class ModelLoomPage: DictatorLoomPage {
             }
         }
         self.showModelPicker = { title, options, selected, copy, choose in
-            let picker = SettingsPickerController(title: title, options: options, selectedID: selected, copy: copy, choose: choose)
-            showModal(with: picker, for: SettingsWindow.present())
+            SettingsPickerController.present(title: title, options: options, selectedID: selected, copy: copy, choose: choose)
         }
         self.presentDailyLimitMenu = { limits, selected, choose in
             let menu = ContextMenu()

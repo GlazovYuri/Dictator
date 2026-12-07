@@ -1,0 +1,864 @@
+state heroStatus = ""
+state heroBusy = false
+state heroStatusColor = "gray"
+state heroDone = false
+state heroHinted = false
+state heroAccessibility = ""
+state heroPrimaryKind = "none"
+state heroPrimaryTitle = ""
+state heroPrimaryEnabled = true
+state heroBlockedActions = []
+
+state tipVisible = false
+state tipPosition = ""
+state tipTitle = ""
+state tipText = ""
+
+state hasTelegramProblem = false
+state telegramProblemTitle = ""
+state telegramProblemDetail = ""
+state telegramProblemActionTitle = ""
+
+state lockdown = false
+state lockdownSubtitle = ""
+
+state showJourney = false
+state setupCaption = ""
+state setupNote = ""
+state journeySteps = []
+state journeyHasProgress = false
+state journeyProgress = 0.0
+state journeyActivity = ""
+state journeyShowSteps = false
+state journeyStepRows = []
+state setupHint = ""
+
+state showReady = false
+state readyExamples = []
+
+state showProgress = false
+state progressIcon = ""
+state progressTitle = ""
+state progressSubtitle = ""
+state progressRunning = false
+state progressFailed = false
+state progressFinished = false
+state progressPercent = ""
+state progressFraction = 0.0
+state progressExpanded = true
+state progressStepRows = []
+state progressCanRetry = true
+state progressHint = ""
+
+state hasCrashReports = false
+state crashTitle = ""
+
+state backgroundInstalls = []
+
+state hasIncidents = false
+state incidentsUnresolved = false
+state incidentsIcon = ""
+state incidentsTitle = ""
+state incidentsSubtitle = ""
+state incidentsExpanded = false
+state incidentsBlockedActions = []
+state incidentsRepairTitle = ""
+state incidents = []
+
+state showStats = false
+state stats = []
+state footerNote = ""
+
+state showDesktopPreview = false
+state desktopPreviewTitle = ""
+state desktopPreviewSubtitle = ""
+state desktopPreviewHeight = 130
+
+state isRehearsal = false
+
+state showPresence = false
+state opensAtLogin = false
+state keepsMacAwake = false
+state menuBarOnly = false
+
+state showRecommendations = false
+state recommendedOpen = false
+state recommendedHeaderSubtitle = ""
+state profileChips = []
+state hasSelectedProfiles = false
+state allAddonsSetTitle = ""
+state visibleAddons = []
+state hasMoreAddons = false
+state showMoreAddonsTitle = ""
+state installAllTitle = ""
+
+state showAISetup = false
+state aiSetupOpen = false
+state aiClaudeCode = ""
+state aiDoctor = ""
+state aiCopied = ""
+
+func meterWidth(f) = max(6, round(100 * clamp(f, 0, 1)))
+func paceMeterWidth(f) = max(4, round(48 * clamp(f, 0, 1)))
+
+component SetupStepRow(item) {
+    SettingsRow(icon: item.icon, title: item.title, subtitle: item.subtitle) {
+        HStack(spacing: 8, alignment: .center) {
+            if item.running {
+                if item.fraction > 0.0 {
+                    ZStack(alignment: .leading) {
+                        Rect().frame(width: 48, height: 4).background(.surface).cornerRadius(2)
+                        Rect()
+                            .frame(width: paceMeterWidth(item.fraction), height: 4)
+                            .background(.accent)
+                            .cornerRadius(2)
+                            .animation(duration: 0.25, curve: "easeInOut")
+                    }.frame(width: 48, height: 4)
+                } else {
+                    Spinner().id("step-spinner-\(item.id)")
+                }
+            }
+            if item.duration != "" {
+                Text(item.duration).font(.callout).color(.secondary).monospaced("digits")
+            }
+        }
+    }.id("setup-step-\(item.id)")
+}
+
+component JourneyNode(step) {
+    ZStack(alignment: .center) {
+        if step.state == "done" {
+            ZStack(alignment: .center) {
+                Rect().frame(width: 28, height: 28).background(.meterMint).cornerRadius(14)
+                Image("checkmark").color(.background).frame(width: 12, height: 12)
+            }.frame(width: 28, height: 28)
+        } else if step.state == "working" {
+            ZStack(alignment: .center) {
+                Rect().frame(width: 28, height: 28).background(.surface).cornerRadius(14)
+                Spinner().id("journey-spinner-\(step.id)")
+            }.frame(width: 28, height: 28)
+        } else if step.state == "failed" {
+            ZStack(alignment: .center) {
+                Rect().frame(width: 28, height: 28).background(.meterAmber).cornerRadius(14)
+                Text("!").font(.subheadline).color(.background)
+            }.frame(width: 28, height: 28)
+        } else {
+            ZStack(alignment: .center) {
+                Rect().frame(width: 28, height: 28).background(.surface).cornerRadius(14)
+                Text(step.number).font(.subheadline).color(.text)
+            }.frame(width: 28, height: 28)
+        }
+    }.frame(width: 28, height: 28)
+}
+
+component StatusDot(kind) {
+    ZStack(alignment: .center) {
+        if kind == "mint" {
+            Rect().frame(width: 8, height: 8).background(.meterMint).cornerRadius(4)
+        } else if kind == "amber" {
+            Rect().frame(width: 8, height: 8).background(.meterAmber).cornerRadius(4)
+        } else if kind == "rose" {
+            Rect().frame(width: 8, height: 8).background(.meterRose).cornerRadius(4)
+        } else {
+            Rect().frame(width: 8, height: 8).background(.gray).cornerRadius(4)
+        }
+    }.frame(width: 8, height: 8)
+}
+
+component BlockedActionButton(action, prefix) {
+    HStack(spacing: 0, alignment: .center) {
+        if action.kind == "rebuild" {
+            PrimaryButton(title: action.title)
+                .onTap { emit("rebuildBlockedAgent") }
+                .accessibilityLabel(action.title)
+                .id("\(prefix)-rebuild")
+        } else {
+            SecondaryButton(title: action.title)
+                .onTap { emit("startBlockedAgent") }
+                .accessibilityLabel(action.title)
+                .id("\(prefix)-start-anyway")
+        }
+    }
+}
+
+SettingsPage {
+    SectionGap(height: 14)
+
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 14, alignment: .center) {
+            Media("home-hero-brain")
+                .frame(width: 96, height: 96)
+                .id("home-hero-brain")
+
+            VStack(spacing: 8, alignment: .leading) {
+                Text("Dictator").font(.title).color(.text).lineLimit(1)
+                HStack(spacing: 8, alignment: .center) {
+                    if heroBusy {
+                        Spinner().id("hero-status-spinner")
+                    } else {
+                        StatusDot(kind: heroStatusColor).id("hero-status-dot")
+                    }
+                    Text(heroStatus).font(.callout).color(.text).lineLimit(1).id("hero-status-text")
+                }.padding(h: 10, v: 4).background(.surface).cornerRadius(12)
+            }
+
+            Spacer()
+
+            HStack(spacing: 8, alignment: .center) {
+                if heroDone {
+                    if heroPrimaryKind == "pairingRequested" {
+                        Spinner().id("hero-pairing-spinner")
+                        Text(l10n("homePage.accept.in.telegram")).font(.callout).color(.secondary)
+                        SecondaryButton(title: l10n("hUDLabView.cancel"))
+                            .onTap { emit("cancelPairing") }
+                            .accessibilityLabel(l10n("hUDLabView.cancel"))
+                            .id("hero-cancel-pairing")
+                    } else if heroPrimaryKind == "connect" {
+                        PrimaryButton(title: l10n("homePage.connect.to.telegram"))
+                            .onTap { emit("connect") }
+                            .accessibilityLabel(l10n("homePage.connect.to.telegram"))
+                            .id("hero-connect")
+                    } else if heroPrimaryKind == "spinner" {
+                        Spinner().id("hero-busy-spinner")
+                        Text(heroPrimaryTitle).font(.callout).color(.secondary)
+                    } else if heroPrimaryKind == "blocked" {
+                        for action in slice(heroBlockedActions, 0, 4) key action.id {
+                            BlockedActionButton(action: action, prefix: "hero-blocked")
+                        }
+                    } else if heroPrimaryKind == "stop" {
+                        SecondaryButton(title: l10n("computerPage.stop"))
+                            .onTap { emit("stop") }
+                            .accessibilityLabel(l10n("computerPage.stop"))
+                            .id("hero-stop")
+                    } else if heroPrimaryKind == "setup" {
+                        PrimaryButton(title: l10n("dictationPage.set.up"), enabled: heroPrimaryEnabled)
+                            .onTap { emit("provisionThenStart") }
+                            .accessibilityLabel(l10n("dictationPage.set.up"))
+                            .id("hero-setup")
+                    } else if heroPrimaryKind == "start" {
+                        PrimaryButton(title: l10n("desktopView.start"), enabled: heroPrimaryEnabled)
+                            .onTap { emit("start") }
+                            .accessibilityLabel(l10n("desktopView.start"))
+                            .id("hero-start")
+                    }
+                }
+
+                Button {
+                    ZStack(alignment: .center) {
+                        Image("ellipsis").color(.accent).frame(width: 14, height: 14)
+                    }.frame(width: 28, height: 28)
+                }.frame(width: 28, height: 28).background(.surface).cornerRadius(14)
+                    .onTap { emit("openHeroMoreMenu") }
+                    .accessibilityLabel(l10n("settingsRows.more"))
+                    .id("hero-more")
+            }
+        }.padding(h: 16, v: 14).fillWidth()
+    }.fillWidth().background(.card).cornerRadius(16).accessibilityLabel(heroAccessibility).id("home-hero")
+
+    if heroHinted {
+        SectionNote(text: l10n("homePage.drag.the.brain.to.get.a.tip")).id("hero-hint")
+    }
+
+    if tipVisible {
+        SectionGap(height: 8)
+        SettingsCard {
+            SettingsRow(icon: "icon:sparkles:violet", title: tipTitle, subtitle: tipText) {
+                HStack(spacing: 8, alignment: .center) {
+                    if tipPosition != "" {
+                        Text(tipPosition).font(.footnote).color(.secondary).monospaced("digits")
+                    }
+                    SecondaryButton(title: l10n("settingsTips.caption"))
+                        .onTap { emit("showNextTip") }
+                        .accessibilityLabel(l10n("settingsTips.shows.the.next.tip"))
+                        .id("tip-next")
+                    SecondaryButton(title: l10n("settingsAbout.close"))
+                        .onTap { emit("dismissTip") }
+                        .accessibilityLabel(l10n("settingsAbout.close"))
+                        .id("tip-dismiss")
+                }
+            }.id("home-tip")
+        }
+    }
+
+    if hasTelegramProblem {
+        SectionGap(height: 8)
+        SettingsCard {
+            SettingsRow(icon: "icon:exclamationmark.triangle.fill:amber", title: telegramProblemTitle, subtitle: telegramProblemDetail).id("telegram-problem")
+            RowDivider(inset: 52)
+            SettingsRow(indented: true) {
+                PrimaryButton(title: telegramProblemActionTitle)
+                    .onTap { emit("resolveTelegramProblem") }
+                    .accessibilityLabel(telegramProblemActionTitle)
+                    .id("telegram-problem-action")
+            }
+        }
+    }
+
+    if lockdown {
+        SectionGap(height: 8)
+        SettingsCard {
+            SettingsRow(
+                icon: "icon:lock.shield.fill:violet",
+                title: l10n("computerPage.lockdown.mode.is.on"),
+                subtitle: lockdownSubtitle
+            ).id("home-lockdown")
+        }
+    }
+
+    if showJourney {
+        SectionCaption(text: setupCaption).id("setup-caption")
+        SectionNote(text: setupNote).id("setup-note")
+
+        SettingsCard {
+            VStack(spacing: 0, alignment: .leading) {
+                for step, i in slice(journeySteps, 0, 5) key step.id {
+                    VStack(spacing: 0, alignment: .leading) {
+                        if i > 0 {
+                            HStack(spacing: 0, alignment: .center) {
+                                Spacer().frame(width: 13)
+                                Rect()
+                                    .frame(width: 2, height: 14)
+                                    .background(step.railFilled ? .meterMint : .separator)
+                                    .cornerRadius(1)
+                                Spacer()
+                            }.padding(h: 0, v: 3).fillWidth()
+                        }
+                        HStack(spacing: 12, alignment: .center) {
+                            JourneyNode(step: step)
+                            VStack(spacing: 2, alignment: .leading) {
+                                Text(step.title).font(.headline).color(.text).lineLimit(1)
+                                Text(step.detail).font(.callout).color(step.state == "failed" ? .text : .secondary)
+                            }
+                            Spacer()
+                            if step.accessoryKind == "primary" {
+                                PrimaryButton(title: step.accessoryTitle, enabled: step.accessoryEnabled)
+                                    .onTap { emit("journeyAction", step.event) }
+                                    .accessibilityLabel(step.accessoryTitle)
+                                    .id("journey-action-\(step.id)")
+                            } else if step.accessoryKind == "secondary" {
+                                SecondaryButton(title: step.accessoryTitle, enabled: step.accessoryEnabled)
+                                    .onTap { emit("journeyAction", step.event) }
+                                    .accessibilityLabel(step.accessoryTitle)
+                                    .id("journey-action-\(step.id)")
+                            } else if step.accessoryKind == "spinner" {
+                                Spinner().id("journey-accessory-spinner-\(step.id)")
+                            } else if step.accessoryKind == "text" {
+                                Text(step.accessoryTitle).font(.subheadline).color(.secondary).monospaced("digits").id("journey-percent-\(step.id)")
+                            }
+                        }.fillWidth().id("journey-step-\(step.id)")
+                    }.fillWidth()
+                }
+
+                if journeyHasProgress {
+                    VStack(spacing: 8, alignment: .leading) {
+                        Progress(journeyProgress)
+                            .tint(.accent)
+                            .fillWidth()
+                            .animation(duration: 0.25, curve: "easeInOut")
+                            .id("journey-progress-bar")
+                        HStack(spacing: 8, alignment: .center) {
+                            Text(journeyActivity).font(.footnote).color(.secondary).monospaced("digits").lineLimit(1).id("journey-activity")
+                            Spacer()
+                            SecondaryButton(title: journeyShowSteps ? l10n("setupJourney.hide.steps") : l10n("setupJourney.show.steps"))
+                                .onTap { emit("toggleSetupSteps") }
+                                .accessibilityLabel(journeyShowSteps ? l10n("setupJourney.hide.steps") : l10n("setupJourney.show.steps"))
+                                .id("journey-toggle-steps")
+                        }.fillWidth()
+                    }.padding(top: 12, bottom: 0, leading: 40, trailing: 0).fillWidth()
+                }
+            }.padding(h: 16, v: 16).fillWidth()
+        }.id("home-journey")
+
+        if journeyHasProgress && journeyShowSteps && count(journeyStepRows) > 0 {
+            SectionGap(height: 6)
+            SettingsCard {
+                for item, i in slice(journeyStepRows, 0, 20) key item.id {
+                    VStack(spacing: 0, alignment: .leading) {
+                        if i > 0 {
+                            RowDivider(inset: 52)
+                        }
+                        SetupStepRow(item: item)
+                    }.fillWidth()
+                }
+            }.id("journey-step-rows")
+        }
+
+        if setupHint != "" {
+            SectionNote(text: setupHint).id("setup-hint")
+        }
+    }
+
+    if showReady {
+        SectionGap(height: 8)
+        SettingsCard {
+            SettingsRow(
+                icon: "icon:sparkles:mint",
+                title: l10n("homePage.your.agent.is.ready"),
+                subtitle: l10n("homePage.open.telegram.and.pick.ai.assistant.at.the")
+            ).id("home-ready-header")
+
+            for example in slice(readyExamples, 0, 5) key example.id {
+                VStack(spacing: 0, alignment: .leading) {
+                    RowDivider(inset: 52)
+                    SettingsRow(icon: "icon:text.bubble:accent", title: example.text).id("ready-example-\(example.id)")
+                }.fillWidth()
+            }
+
+            RowDivider(inset: 52)
+            SettingsRow(indented: true) {
+                HStack(spacing: 8, alignment: .center) {
+                    SecondaryButton(title: l10n("homePage.got.it"))
+                        .onTap { emit("dismissReadyTip", false) }
+                        .accessibilityLabel(l10n("homePage.got.it"))
+                        .id("ready-got-it")
+                    PrimaryButton(title: l10n("homePage.open.telegram"))
+                        .onTap { emit("dismissReadyTip", true) }
+                        .accessibilityLabel(l10n("homePage.open.telegram"))
+                        .id("ready-open-telegram")
+                }
+            }.id("home-ready-actions")
+        }.id("home-ready")
+    }
+
+    if showProgress {
+        SectionGap(height: 8)
+        SettingsCard {
+            SettingsRow(icon: progressIcon, title: progressTitle, subtitle: progressSubtitle) {
+                HStack(spacing: 8, alignment: .center) {
+                    if progressRunning && progressPercent != "" {
+                        Text(progressPercent).font(.subheadline).color(.secondary).monospaced("digits").id("progress-percent")
+                    }
+                    Image("disclosure").frame(width: 14, height: 14).rotation(progressExpanded ? 180 : 0).animation(0.2)
+                }
+            }.onTap { emit("toggleProgressExpanded") }
+                .accessibilityLabel(progressTitle)
+                .accessibilityValue(progressExpanded ? l10n("settingsRows.expanded") : l10n("settingsRows.collapsed"))
+                .id("progress-header")
+
+            VStack(spacing: 0, alignment: .leading) {
+                if progressFailed {
+                    Progress(progressFraction).tint(.meterRose).fillWidth().animation(duration: 0.25, curve: "easeInOut").id("progress-bar")
+                } else if progressFinished {
+                    Progress(progressFraction).tint(.meterMint).fillWidth().animation(duration: 0.25, curve: "easeInOut").id("progress-bar")
+                } else {
+                    Progress(progressFraction).tint(.accent).fillWidth().animation(duration: 0.25, curve: "easeInOut").id("progress-bar")
+                }
+            }.padding(top: 0, bottom: 10, leading: 52, trailing: rowPadH).fillWidth()
+
+            if progressExpanded {
+                for item in slice(progressStepRows, 0, 20) key item.id {
+                    VStack(spacing: 0, alignment: .leading) {
+                        RowDivider(inset: 52)
+                        SetupStepRow(item: item)
+                    }.fillWidth()
+                }
+            }
+
+            if progressFailed {
+                RowDivider(inset: 52)
+                SettingsRow(indented: true) {
+                    HStack(spacing: 8, alignment: .center) {
+                        SecondaryButton(title: l10n("homePage.dismiss"))
+                            .onTap { emit("dismissSetup") }
+                            .accessibilityLabel(l10n("homePage.dismiss"))
+                            .id("progress-dismiss")
+                        SecondaryButton(title: l10n("computerPage.activity"))
+                            .onTap { emit("openActivity") }
+                            .accessibilityLabel(l10n("computerPage.activity"))
+                            .id("progress-activity")
+                        PrimaryButton(title: l10n("homePage.try.again"), enabled: progressCanRetry)
+                            .onTap { emit("retrySetup") }
+                            .accessibilityLabel(l10n("homePage.try.again"))
+                            .id("progress-try-again")
+                    }
+                }.id("progress-actions")
+            }
+        }.id("home-progress")
+
+        if progressRunning && progressHint != "" {
+            SectionNote(text: progressHint).id("progress-hint")
+        }
+    }
+
+    if hasCrashReports {
+        SectionGap(height: 8)
+        SettingsCard {
+            SettingsRow(
+                icon: "icon:exclamationmark.triangle.fill:amber",
+                title: crashTitle,
+                subtitle: l10n("homePage.telegram.offers.to.send.the.report.at.the")
+            ) {
+                HStack(spacing: 8, alignment: .center) {
+                    SecondaryButton(title: l10n("homePage.dismiss"))
+                        .onTap { emit("dismissCrashReports") }
+                        .accessibilityLabel(l10n("homePage.dismiss"))
+                        .id("crash-dismiss")
+                    PrimaryButton(title: l10n("homePage.open.telegram"))
+                        .onTap { emit("sendCrashReports") }
+                        .accessibilityLabel(l10n("homePage.open.telegram"))
+                        .id("crash-open-telegram")
+                }
+            }.id("home-crash")
+        }
+    }
+
+    if count(backgroundInstalls) > 0 {
+        SectionGap(height: 8)
+        SettingsCard {
+            for install, i in slice(backgroundInstalls, 0, 10) key install.id {
+                VStack(spacing: 0, alignment: .leading) {
+                    if i > 0 {
+                        RowDivider(inset: 52)
+                    }
+                    SettingsRow(icon: install.icon, title: install.title, subtitle: install.subtitle) {
+                        if install.failed {
+                            SecondaryButton(title: l10n("homePage.try.again"))
+                                .onTap { emit("retryBackgroundInstalls") }
+                                .accessibilityLabel(l10n("homePage.try.again"))
+                                .id("bg-retry-\(install.id)")
+                        } else {
+                            Spinner().id("bg-spinner-\(install.id)")
+                        }
+                    }.id("background-\(install.id)")
+                }.fillWidth()
+            }
+        }.id("home-background-installs")
+    }
+
+    if hasIncidents {
+        SectionGap(height: 8)
+        SettingsCard {
+            if incidentsUnresolved {
+                SettingsRow(icon: incidentsIcon, title: incidentsTitle, subtitle: incidentsSubtitle) {
+                    HStack(spacing: 8, alignment: .center) {
+                        SecondaryButton(title: l10n("computerPage.activity"))
+                            .onTap { emit("openActivity") }
+                            .accessibilityLabel(l10n("computerPage.activity"))
+                            .id("incidents-activity")
+                        SecondaryButton(title: l10n("homePage.dismiss"))
+                            .onTap { emit("dismissIncident", "") }
+                            .accessibilityLabel(l10n("homePage.dismiss"))
+                            .id("incidents-dismiss-all")
+                        for action in slice(incidentsBlockedActions, 0, 4) key action.id {
+                            BlockedActionButton(action: action, prefix: "incidents-blocked")
+                        }
+                        if count(incidentsBlockedActions) == 0 && incidentsRepairTitle != "" {
+                            PrimaryButton(title: incidentsRepairTitle)
+                                .onTap { emit("runAgentRepair") }
+                                .accessibilityLabel(incidentsRepairTitle)
+                                .id("incidents-repair")
+                        }
+                    }
+                }.id("incidents-header")
+            } else {
+                SettingsRow(icon: incidentsIcon, title: incidentsTitle, subtitle: incidentsSubtitle) {
+                    HStack(spacing: 8, alignment: .center) {
+                        HStack(spacing: 8, alignment: .center) {
+                            SecondaryButton(title: l10n("computerPage.activity"))
+                                .onTap { emit("openActivity") }
+                                .accessibilityLabel(l10n("computerPage.activity"))
+                                .id("incidents-activity")
+                            SecondaryButton(title: l10n("homePage.dismiss"))
+                                .onTap { emit("dismissIncident", "") }
+                                .accessibilityLabel(l10n("homePage.dismiss"))
+                                .id("incidents-dismiss-all")
+                        }.onTap {}.pressOpacity(1)
+                        Image("disclosure").frame(width: 14, height: 14).rotation(incidentsExpanded ? 180 : 0).animation(0.2)
+                    }
+                }.onTap { emit("toggleIncidentsExpanded") }
+                    .accessibilityLabel(incidentsTitle)
+                    .accessibilityValue(incidentsExpanded ? l10n("settingsRows.expanded") : l10n("settingsRows.collapsed"))
+                    .id("incidents-header")
+            }
+
+            if incidentsUnresolved || incidentsExpanded {
+                for incident in slice(incidents, 0, 5) key incident.id {
+                    VStack(spacing: 0, alignment: .leading) {
+                        RowDivider(inset: 52)
+                        SettingsRow(icon: incident.icon, title: incident.title, subtitle: incident.subtitle) {
+                            SecondaryButton(title: l10n("homePage.dismiss"))
+                                .onTap { emit("dismissIncident", incident.id) }
+                                .accessibilityLabel(l10n("homePage.dismiss"))
+                                .id("incident-dismiss-\(incident.id)")
+                        }.id("incident-\(incident.id)")
+                    }.fillWidth()
+                }
+            }
+        }.id("home-incidents")
+    }
+
+    if showStats {
+        SectionCaption(text: l10n("dictationOnboardingView.status")).id("stats-caption")
+        SettingsCard {
+            for stat, i in slice(stats, 0, 10) key stat.id {
+                VStack(spacing: 0, alignment: .leading) {
+                    if i > 0 {
+                        RowDivider(inset: 52)
+                    }
+                    if stat.hasMeter {
+                        SettingsRow(icon: stat.icon, title: stat.title, subtitle: stat.value) {
+                            HStack(spacing: 10, alignment: .center) {
+                                ZStack(alignment: .leading) {
+                                    Rect().frame(width: 100, height: 6).background(.surface).cornerRadius(3)
+                                    Rect()
+                                        .frame(width: meterWidth(stat.meterFraction), height: 6)
+                                        .background(.meterAmber)
+                                        .cornerRadius(3)
+                                        .animation(duration: 0.3, curve: "easeInOut")
+                                }.frame(width: 100, height: 6)
+                                Image("mark:chevron.right:gray").frame(width: 8, height: 12)
+                            }
+                        }.onTap { emit("openSection", stat.section, stat.focus) }
+                            .accessibilityLabel("\(stat.title): \(stat.value)")
+                            .id(stat.id)
+                    } else {
+                        SettingsRow(icon: stat.icon, title: stat.title) {
+                            HStack(spacing: 8, alignment: .center) {
+                                Text(stat.value).font(.callout).color(.secondary).lineLimit(1)
+                                Image("mark:chevron.right:gray").frame(width: 8, height: 12)
+                            }
+                        }.onTap { emit("openSection", stat.section, stat.focus) }
+                            .accessibilityLabel("\(stat.title): \(stat.value)")
+                            .id(stat.id)
+                    }
+                }.fillWidth()
+            }
+        }.id("home-stats")
+
+        if footerNote != "" {
+            SectionNote(text: footerNote).id("home-footer")
+        }
+    }
+
+    if showDesktopPreview {
+        SectionGap(height: 12)
+        SettingsCard {
+            HStack(spacing: 16, alignment: .center) {
+                Media("home-desktop-preview")
+                    .frame(width: 208, height: desktopPreviewHeight)
+                    .cornerRadius(8)
+                    .id("home-desktop-preview")
+                VStack(spacing: 4, alignment: .leading) {
+                    Text(desktopPreviewTitle).font(.headline).color(.text).lineLimit(1)
+                    Text(desktopPreviewSubtitle).font(.callout).color(.secondary)
+                }
+                Spacer()
+                Image("mark:chevron.right:gray").frame(width: 8, height: 12)
+            }.padding(h: rowPadH, v: 12).fillWidth()
+                .onTap { emit("openDesktopWindow") }
+                .accessibilityLabel(desktopPreviewTitle)
+                .id("desktop-preview-card")
+        }
+    }
+
+    if isRehearsal && showStats {
+        SectionNote(text: l10n("homePage.in.the.app.the.settings.block.and.the")).id("rehearsal-note")
+    }
+
+    if showPresence {
+        SectionCaption(text: l10n("homePage.settings")).id("presence-caption")
+        SettingsCard {
+            SettingsRow(
+                icon: "icon:power:accent",
+                title: l10n("homePage.open.at.login"),
+                subtitle: l10n("homePage.dictator.starts.when.you.log.in.to.this")
+            ) {
+                Toggle(value: opensAtLogin)
+                    .onChange { emit("setOpensAtLogin", newValue) }
+                    .accessibilityLabel(l10n("homePage.open.at.login"))
+                    .id("home-open-at-login")
+            }
+            RowDivider(inset: 52)
+            SettingsRow(
+                icon: "icon:sun.max:accent",
+                title: l10n("homePage.keep.mac.awake"),
+                subtitle: l10n("homePage.prevents.idle.sleep.the.display.can.turn.off")
+            ) {
+                Toggle(value: keepsMacAwake)
+                    .onChange { emit("setKeepsMacAwake", newValue) }
+                    .accessibilityLabel(l10n("homePage.keep.mac.awake"))
+                    .id("home-keep-mac-awake")
+            }
+            RowDivider(inset: 52)
+            SettingsRow(
+                icon: "icon:menubar.rectangle:accent",
+                title: l10n("homePage.keep.in.the.menu.bar.only"),
+                subtitle: l10n("homePage.dictator.leaves.the.dock.and.stays.as.an")
+            ) {
+                Toggle(value: menuBarOnly)
+                    .onChange { emit("setMenuBarOnly", newValue) }
+                    .accessibilityLabel(l10n("homePage.keep.in.the.menu.bar.only"))
+                    .id("home-menu-bar-only")
+            }
+        }.id("home-presence")
+    }
+
+    if showRecommendations {
+        SectionGap(height: 12)
+        SettingsCard {
+            SettingsRow(
+                icon: "icon:sparkles:violet",
+                title: l10n("homePage.recommended.for.you"),
+                subtitle: recommendedHeaderSubtitle
+            ) {
+                HStack(spacing: 8, alignment: .center) {
+                    if recommendedOpen {
+                        HStack(spacing: 8, alignment: .center) {
+                            Button {
+                                ZStack(alignment: .center) {
+                                    Image("ellipsis").color(.accent).frame(width: 14, height: 14)
+                                }.frame(width: 28, height: 28)
+                            }.frame(width: 28, height: 28).background(.surface).cornerRadius(14)
+                                .onTap { emit("openRecommendedMenu") }
+                                .accessibilityLabel(l10n("settingsRows.more"))
+                                .id("recommended-more")
+                        }.onTap {}.pressOpacity(1)
+                    }
+                    Image("disclosure").frame(width: 14, height: 14).rotation(recommendedOpen ? 180 : 0).animation(0.2)
+                }
+            }.onTap { emit("toggleRecommended") }
+                .accessibilityLabel(l10n("homePage.recommended.for.you"))
+                .accessibilityValue(recommendedOpen ? l10n("settingsRows.expanded") : l10n("settingsRows.collapsed"))
+                .id("recommended-header")
+
+            if recommendedOpen {
+                RowDivider(inset: 52)
+                Wrap(spacing: 6) {
+                    for chip in slice(profileChips, 0, 20) key chip.id {
+                        Button {
+                            HStack(spacing: 5, alignment: .center) {
+                                Image(chip.selected ? "checkmark" : chip.symbol).color(chip.selected ? .accentText : .text).frame(width: 12, height: 12)
+                                Text(chip.title).font(.callout).color(chip.selected ? .accentText : .text).lineLimit(1)
+                            }.padding(h: 10, v: 5)
+                        }.background(chip.selected ? .accent : .surface).cornerRadius(12)
+                            .onTap { emit("toggleProfile", chip.id) }
+                            .accessibilityLabel(chip.title)
+                            .id("profile-chip-\(chip.id)")
+                    }
+                }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth().id("recommended-profiles")
+
+                if hasSelectedProfiles {
+                    if allAddonsSetTitle != "" {
+                        RowDivider(inset: 52)
+                        SettingsRow(icon: "icon:checkmark.seal.fill:mint", title: allAddonsSetTitle).id("recommended-all-set")
+                    } else {
+                        for addon in slice(visibleAddons, 0, 40) key addon.id {
+                            VStack(spacing: 0, alignment: .leading) {
+                                RowDivider(inset: 52)
+                                SettingsRow(icon: addon.icon, title: addon.title, subtitle: addon.subtitle) {
+                                    HStack(spacing: 8, alignment: .center) {
+                                        if addon.accessoryKind == "checkmark" {
+                                            Image("mark:checkmark.circle.fill:mint").frame(width: 18, height: 18)
+                                        } else if addon.accessoryKind == "spinner" {
+                                            Spinner().id("addon-spinner-\(addon.id)")
+                                        } else if addon.accessoryKind == "spinnerCancel" {
+                                            Spinner().id("addon-spinner-\(addon.id)")
+                                            SecondaryButton(title: l10n("hUDLabView.cancel"))
+                                                .onTap { emit("addonAction", addon.id, "cancel") }
+                                                .accessibilityLabel(l10n("hUDLabView.cancel"))
+                                                .id("addon-cancel-\(addon.id)")
+                                        } else if addon.accessoryKind == "primary" {
+                                            PrimaryButton(title: addon.actionTitle, enabled: addon.actionEnabled)
+                                                .onTap { emit("addonAction", addon.id, "primary") }
+                                                .accessibilityLabel("\(addon.actionTitle) \(addon.title)")
+                                                .id("addon-action-\(addon.id)")
+                                        } else if addon.accessoryKind == "destructive" {
+                                            DestructiveButton(title: addon.actionTitle)
+                                                .onTap { emit("addonAction", addon.id, "disconnect") }
+                                                .accessibilityLabel("\(addon.actionTitle) \(addon.title)")
+                                                .id("addon-action-\(addon.id)")
+                                        } else if addon.accessoryKind == "calendarConnected" {
+                                            DictatorMenuButton(title: addon.pickerTitle)
+                                                .onTap { emit("openCalendarPreferenceMenu") }
+                                                .accessibilityLabel(addon.pickerTitle)
+                                                .id("addon-calendar-pref-\(addon.id)")
+                                            DestructiveButton(title: addon.actionTitle)
+                                                .onTap { emit("addonAction", addon.id, "disconnect") }
+                                                .accessibilityLabel("\(addon.actionTitle) \(addon.title)")
+                                                .id("addon-action-\(addon.id)")
+                                        } else {
+                                            SecondaryButton(title: addon.actionTitle, enabled: addon.actionEnabled)
+                                                .onTap { emit("addonAction", addon.id, "secondary") }
+                                                .accessibilityLabel("\(addon.actionTitle) \(addon.title)")
+                                                .id("addon-action-\(addon.id)")
+                                        }
+                                    }
+                                }.id("addon-\(addon.id)")
+                            }.fillWidth()
+                        }
+
+                        if hasMoreAddons || installAllTitle != "" {
+                            RowDivider(inset: 52)
+                            SettingsRow(indented: true) {
+                                HStack(spacing: 8, alignment: .center) {
+                                    if hasMoreAddons {
+                                        SecondaryButton(title: showMoreAddonsTitle)
+                                            .onTap { emit("toggleShowAllAddons") }
+                                            .accessibilityLabel(showMoreAddonsTitle)
+                                            .id("recommended-show-more")
+                                    }
+                                    if installAllTitle != "" {
+                                        PrimaryButton(title: installAllTitle)
+                                            .onTap { emit("installAllAddons") }
+                                            .accessibilityLabel(installAllTitle)
+                                            .id("recommended-install-all")
+                                    }
+                                }
+                            }.id("recommended-actions")
+                        }
+                    }
+                }
+            }
+        }.id("home-recommended")
+    }
+
+    if showAISetup {
+        SectionGap(height: 12)
+        SettingsCard {
+            SettingsRow(
+                icon: "icon:sparkles:violet",
+                title: l10n("homePage.set.up.with.an.ai.agent"),
+                subtitle: aiSetupOpen ? l10n("homePage.claude.code.claude.desktop.chatgpt.or.codex.can") : l10n("homePage.let.an.ai.agent.set.up.and.check")
+            ) {
+                Image("disclosure").frame(width: 14, height: 14).rotation(aiSetupOpen ? 180 : 0).animation(0.2)
+            }.onTap { emit("toggleAISetup") }
+                .accessibilityLabel(l10n("homePage.set.up.with.an.ai.agent"))
+                .accessibilityValue(aiSetupOpen ? l10n("settingsRows.expanded") : l10n("settingsRows.collapsed"))
+                .id("ai-setup-header")
+
+            if aiSetupOpen {
+                RowDivider(inset: 52)
+                SettingsRow(title: l10n("homePage.add.to.claude.code"), subtitle: aiClaudeCode, indented: true) {
+                    SecondaryButton(title: aiCopied == "claude" ? l10n("dictationHUD.copied") : l10n("computerPage.copy"))
+                        .onTap { emit("copyAISetup", "claude") }
+                        .accessibilityLabel(l10n("homePage.add.to.claude.code"))
+                        .id("ai-setup-copy-claude")
+                }.id("ai-setup-claude")
+
+                RowDivider(inset: 52)
+                SettingsRow(title: l10n("homePage.add.to.claude.desktop.chatgpt.or.another"), subtitle: l10n("homePage.an.mcpservers.entry.for.the.app.s.settings"), indented: true) {
+                    SecondaryButton(title: aiCopied == "mcp" ? l10n("dictationHUD.copied") : l10n("computerPage.copy"))
+                        .onTap { emit("copyAISetup", "mcp") }
+                        .accessibilityLabel(l10n("homePage.add.to.claude.desktop.chatgpt.or.another"))
+                        .id("ai-setup-copy-mcp")
+                }.id("ai-setup-mcp")
+
+                RowDivider(inset: 52)
+                SettingsRow(title: l10n("homePage.check.the.setup.in.terminal"), subtitle: aiDoctor, indented: true) {
+                    SecondaryButton(title: aiCopied == "doctor" ? l10n("dictationHUD.copied") : l10n("computerPage.copy"))
+                        .onTap { emit("copyAISetup", "doctor") }
+                        .accessibilityLabel(l10n("homePage.check.the.setup.in.terminal"))
+                        .id("ai-setup-copy-doctor")
+                }.id("ai-setup-doctor")
+
+                RowDivider(inset: 52)
+                SettingsRow(title: l10n("homePage.instructions.for.the.agent"), subtitle: l10n("homePage.what.to.do.in.which.order.what.needs"), indented: true) {
+                    SecondaryButton(title: aiCopied == "guide" ? l10n("dictationHUD.copied") : l10n("computerPage.copy"))
+                        .onTap { emit("copyAISetup", "guide") }
+                        .accessibilityLabel(l10n("homePage.instructions.for.the.agent"))
+                        .id("ai-setup-copy-guide")
+                }.id("ai-setup-guide")
+            }
+        }.id("home-ai-setup")
+    }
+}

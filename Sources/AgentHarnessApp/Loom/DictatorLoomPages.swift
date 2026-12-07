@@ -5,16 +5,23 @@ enum DictatorLoomPages {
     static func makePage(
         for section: Section,
         controller: HarnessController,
+        homeState: HomePageState = HomePageState(),
+        pluginsState: PluginsPageState = PluginsPageState(),
         dictationState: DictationPageState? = nil,
         memoryState: MemoryPageState = MemoryPageState(),
         modelState: ModelPageState = ModelPageState(),
         telegramState: TelegramPageState = TelegramPageState(),
         telegramActivity: TelegramActivityFeed? = nil,
         computerState: ComputerPageState = ComputerPageState(),
+        openSection: @escaping @MainActor (Section, String?) -> Void = { _, _ in },
         anchor: @escaping @MainActor () -> NSView? = { NSApp.keyWindow?.contentView },
         invalidate: @escaping () -> Void
     ) -> (any DictatorLoomPage)? {
         switch section {
+        case .overview:
+            return HomeLoomPage(controller: controller, state: homeState, openSection: openSection, invalidate: invalidate)
+        case .plugins:
+            return PluginsLoomPage(controller: controller, state: pluginsState, openSection: { openSection($0, nil) }, invalidate: invalidate)
         case .updates:
             return UpdatesLoomPage(controller: controller, invalidate: invalidate)
         case .mac:

@@ -1491,12 +1491,17 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         if let page = DictatorLoomPages.makePage(
             for: target,
             controller: staged,
+            homeState: home,
+            pluginsState: plugins,
             dictationState: dictation,
             memoryState: memory,
             modelState: model,
             telegramState: telegramPage,
             telegramActivity: telegramActivity,
             computerState: computer,
+            openSection: { [weak self] section, focus in
+                self?.open(section, focus: focus)
+            },
             anchor: { [weak self] in self?.root },
             invalidate: { [weak self] in
                 self?.scheduleReload()
@@ -1942,7 +1947,11 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         if let linked = track.linked, section == .overview || rehearsing, window.isKeyWindow {
             track.linked = nil
             if Date().timeIntervalSince(linked) < 300 {
-                HomeSettingsPage.celebrateLink(root.content)
+                if let homePage = loomPageView?.page as? HomeLoomPage {
+                    homePage.celebrateLink()
+                } else {
+                    HomeSettingsPage.celebrateLink(root.content)
+                }
             }
         }
     }
@@ -1951,7 +1960,11 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         let stage = staged
         guard section == .overview || section == .setupLab, window.isVisible, window.occlusionState.contains(.visible), !SettingsWindowMorph.busy, !stage.readyCelebrated, HomeSettingsPage.setupDone(stage), HomeSettingsPage.showsReady(stage), !HomeSettingsPage.finishing(stage) else { return }
         stage.readyCelebrated = true
-        HomeSettingsPage.celebrateReady(root.content)
+        if let homePage = loomPageView?.page as? HomeLoomPage {
+            homePage.celebrateReady()
+        } else {
+            HomeSettingsPage.celebrateReady(root.content)
+        }
     }
 
     func windowDidBecomeKey(_ notification: Notification) {

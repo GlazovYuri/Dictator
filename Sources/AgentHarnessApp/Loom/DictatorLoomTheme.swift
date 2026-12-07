@@ -26,6 +26,9 @@ enum DictatorLoomTheme {
         if name == "disclosure" {
             return SettingsTheme.disclosure
         }
+        if name == "google-mark" {
+            return SettingsTheme.brand("google", "globe", SettingsColors.accent)
+        }
         if name.hasPrefix("icon:") {
             let parts = name.split(separator: ":", maxSplits: 2).map(String.init)
             guard parts.count >= 2 else { return nil }

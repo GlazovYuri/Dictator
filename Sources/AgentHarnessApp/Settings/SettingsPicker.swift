@@ -278,13 +278,21 @@ final class SettingsPickerController: ModalViewController {
         copy: Copy,
         choose: @escaping (String) -> Void
     ) {
-        let picker = SettingsPickerController(
+        let loomOptions = options.map {
+            PickerLoomPanel.Option(id: $0.id, title: $0.title)
+        }
+        let loomCopy = PickerLoomPanel.Copy(
+            searchPlaceholder: copy.searchPlaceholder,
+            emptyTitle: copy.emptyTitle,
+            emptySubtitle: copy.emptySubtitle
+        )
+        _ = PickerLoomPanel.present(
             title: title,
-            options: options,
+            options: loomOptions,
             selectedID: selectedID,
-            copy: copy,
+            copy: loomCopy,
+            in: SettingsWindow.present(),
             choose: choose
         )
-        showModal(with: picker, for: SettingsWindow.present())
     }
 }

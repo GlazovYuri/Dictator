@@ -102,3 +102,21 @@ component DestructiveButton(title, enabled = true) {
         Text(title).font(.subheadline).color(.red).padding(h: 14, v: 5)
     }.frame(minHeight: 26).background(.surface).cornerRadius(13).opacity(enabled ? 1 : 0.5).disabled(!enabled)
 }
+
+component DictatorMenuButton(title, enabled = true) {
+    Button {
+        HStack(spacing: 6, alignment: .center) {
+            Text(title).font(.subheadline).color(.text).lineLimit(1)
+            Image("disclosure").frame(width: 10, height: 10)
+        }.padding(h: 12, v: 5)
+    }.frame(minHeight: 26).background(.surface).cornerRadius(13).opacity(enabled ? 1 : 0.5).disabled(!enabled)
+}
+
+component GoogleSignInButton(title, enabled = true) {
+    Button {
+        HStack(spacing: 8, alignment: .center) {
+            Image("google-mark").frame(width: 15, height: 15)
+            Text(title).font(.subheadline).color(.text).lineLimit(1)
+        }.padding(h: 14, v: 5)
+    }.frame(minHeight: 28).background(.card).border(.separator, 1).cornerRadius(14).opacity(enabled ? 1 : 0.5).disabled(!enabled)
+}
