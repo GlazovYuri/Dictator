@@ -179,10 +179,9 @@ final class StatusPanelLoomView: NSView {
         let initialContext = DictatorLoomTheme.context()
         self.loomView = LoomView(
             document: document,
-            theme: initialContext.theme,
+            context: initialContext,
             initialState: [:],
             frame: NSRect(origin: .zero, size: frameRect.size),
-            native: initialContext,
             media: { [weak brainView] element, _ in
                 MainActor.assumeIsolated {
                     guard element.style.image == "status-brain", let brainView else { return nil }

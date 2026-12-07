@@ -162,7 +162,7 @@ final class PickerLoomPanel: NSObject, NSWindowDelegate {
         let context = DictatorLoomTheme.context()
         self.loomView = LoomView(
             document: document,
-            theme: context.theme,
+            context: context,
             initialState: [
                 "title": .string(title),
                 "query": .string(""),
@@ -177,7 +177,6 @@ final class PickerLoomPanel: NSObject, NSWindowDelegate {
                 "options": .list([])
             ],
             frame: hostView.bounds,
-            native: context,
             trust: .app
         )
 

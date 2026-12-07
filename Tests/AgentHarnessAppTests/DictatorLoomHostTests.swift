@@ -40,10 +40,9 @@ final class DictatorLoomHostTests: XCTestCase {
         let context = DictatorLoomTheme.context()
         let view = LoomView(
             document: document,
-            theme: context.theme,
+            context: context,
             initialState: ["title": .string("Dictator"), "enabled": .bool(false)],
             frame: NSMakeRect(0, 0, 720, 500),
-            native: context,
             trust: .app
         )
 
@@ -89,10 +88,9 @@ final class DictatorLoomHostTests: XCTestCase {
         let context = DictatorLoomTheme.context()
         let view = LoomView(
             document: document,
-            theme: context.theme,
+            context: context,
             initialState: [:],
             frame: NSMakeRect(0, 0, 400, 120),
-            native: context,
             trust: .app
         )
         view.layoutSubtreeIfNeeded()
@@ -101,5 +99,28 @@ final class DictatorLoomHostTests: XCTestCase {
         let fields = view.subviews.compactMap { $0 as? NSTextField }
         XCTAssertEqual(fields.count, 2)
         XCTAssertEqual(fields.filter { $0 is NSSecureTextField }.count, 1)
+    }
+
+    func testLoomPagesResolveLocalizedStringsInsteadOfRawKeys() throws {
+        let controller = HarnessController.preview(SettingsPagesTests.states[2].1)
+        let page = UpdatesLoomPage(controller: controller, invalidate: {})
+        let pageView = try DictatorLoomPageView(page: page, frame: NSMakeRect(0, 0, 720, 600))
+        pageView.layoutSubtreeIfNeeded()
+        pageView.loomView.updateNow()
+
+        var texts: [String] = []
+        func collect(_ element: Element) {
+            if !element.style.text.isEmpty {
+                texts.append(element.style.text)
+            }
+            for child in element.children {
+                collect(child)
+            }
+        }
+        collect(pageView.loomView.runtime.root)
+
+        XCTAssertTrue(texts.contains(L10n.tr("section.updates")), "Expected localized Updates title, got: \(texts)")
+        XCTAssertFalse(texts.contains("section.updates"), "Raw localization key leaked into UI: \(texts)")
+        XCTAssertFalse(texts.contains("updatesPage.agent.and.app.updates.kept.up.to"), "Raw localization key leaked into UI: \(texts)")
     }
 }

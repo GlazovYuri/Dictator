@@ -95,10 +95,9 @@ final class DictatorLoomPageView: NSView {
         let context = DictatorLoomTheme.context()
         self.loomView = LoomView(
             document: document,
-            theme: context.theme,
+            context: context,
             initialState: initialState,
             frame: NSRect(origin: .zero, size: frame.size),
-            native: context,
             media: { [weak page] element, _ in
                 MainActor.assumeIsolated {
                     guard let page, let hosted = page.makeMedia(name: element.style.image) else { return nil }

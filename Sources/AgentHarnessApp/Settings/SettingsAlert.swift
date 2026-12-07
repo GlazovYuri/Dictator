@@ -88,10 +88,9 @@ final class SettingsAlertController: DictatorModalController {
         let context = DictatorLoomTheme.context()
         let loomView = LoomView(
             document: document,
-            theme: context.theme,
+            context: context,
             initialState: makeInitialState(),
             frame: view.bounds,
-            native: context,
             trust: .app
         )
         loomView.onEmit = { [weak self] event, _ in
