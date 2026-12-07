@@ -81,17 +81,17 @@ component SettingsRow(icon = "", title = "", subtitle = "") {
 component PrimaryButton(title, enabled = true) {
     Button {
         Text(title).font(.body).color(.accentText).padding(h: 12, v: 6)
-    }.background(.accent).cornerRadius(8).disabled(!enabled)
+    }.background(.accent).cornerRadius(8).opacity(enabled ? 1 : 0.5).disabled(!enabled)
 }
 
 component SecondaryButton(title, enabled = true) {
     Button {
         Text(title).font(.body).color(.text).padding(h: 12, v: 6)
-    }.background(.surface).cornerRadius(8).border(.separator, 1).disabled(!enabled)
+    }.background(.surface).cornerRadius(8).border(.separator, 1).opacity(enabled ? 1 : 0.5).disabled(!enabled)
 }
 
 component DestructiveButton(title, enabled = true) {
     Button {
         Text(title).font(.body).color(.red).padding(h: 12, v: 6)
-    }.background(.red, opacity: 0.12).cornerRadius(8).disabled(!enabled)
+    }.background(.red, opacity: 0.12).cornerRadius(8).opacity(enabled ? 1 : 0.5).disabled(!enabled)
 }

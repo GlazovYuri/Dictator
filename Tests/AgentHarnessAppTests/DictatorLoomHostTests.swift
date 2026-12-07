@@ -72,5 +72,34 @@ final class DictatorLoomHostTests: XCTestCase {
         XCTAssertNotNil(context.theme.images?("mark:checkmark.circle.fill:mint"))
         XCTAssertNotNil(context.theme.images?("disclosure"))
         XCTAssertEqual(context.localize("section.updates"), L10n.tr("section.updates"))
+        XCTAssertTrue(context.nativeControls.contains(.textField))
+    }
+
+    func testNativeSecureTextFieldCreatesNSSecureTextField() throws {
+        let prelude = try DictatorLoomCatalog.preludeSource()
+        let source = """
+        state secret = ""
+        state plain = ""
+        VStack(spacing: 8) {
+            TextField("Secret", text: $secret).secure().id("sec")
+            TextField("Plain", text: $plain).id("plain")
+        }
+        """
+        let document = try LoomCompiler.compile(source, prelude: prelude, libraries: nil, trust: .app)
+        let context = DictatorLoomTheme.context()
+        let view = LoomView(
+            document: document,
+            theme: context.theme,
+            initialState: [:],
+            frame: NSMakeRect(0, 0, 400, 120),
+            native: context,
+            trust: .app
+        )
+        view.layoutSubtreeIfNeeded()
+        view.updateNow()
+
+        let fields = view.subviews.compactMap { $0 as? NSTextField }
+        XCTAssertEqual(fields.count, 2)
+        XCTAssertEqual(fields.filter { $0 is NSSecureTextField }.count, 1)
     }
 }

@@ -104,8 +104,85 @@ enum DictatorLoomTheme {
     }
 
     static func context() -> LoomUIContext {
-        LoomUIContext(theme: theme(), localize: { key in
-            L10n.tr(key)
-        })
+        LoomUIContext(
+            theme: theme(),
+            localize: { key in
+                L10n.tr(key)
+            },
+            nativeControls: [.textField],
+            makeNativeControl: { element, changed in
+                guard element.kind == .textField else { return nil }
+                return DictatorNativeTextField(secure: element.style.secure, changed: changed)
+            }
+        )
+    }
+}
+
+private final class DictatorNativeTextField: NSObject, LoomNativeTextInput, NSTextFieldDelegate {
+    private let field: NSTextField
+    private let changed: (Value) -> Void
+    private var limit: Int = 0
+    var onSubmit: ((String) -> Void)?
+
+    var view: NSView { field }
+    var responder: NSResponder? { field }
+
+    init(secure: Bool, changed: @escaping (Value) -> Void) {
+        self.field = secure ? NSSecureTextField() : NSTextField()
+        self.changed = changed
+        super.init()
+        field.isBordered = true
+        field.bezelStyle = .roundedBezel
+        field.drawsBackground = true
+        field.focusRingType = .default
+        field.cell?.usesSingleLineMode = true
+        field.cell?.isScrollable = true
+        field.delegate = self
+    }
+
+    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+        limit = element.style.limit
+        let font = theme.font(element.effectiveFont)
+        field.font = font
+        field.textColor = NSColor(cgColor: theme.color(element.effectiveForeground, default: "text"))
+        let placeholderColor = NSColor(cgColor: theme.color(nil, default: "secondary")) ?? .secondaryLabelColor
+        let placeholder = NSAttributedString(
+            string: element.style.placeholder,
+            attributes: [.font: font, .foregroundColor: placeholderColor]
+        )
+        if field.placeholderAttributedString != placeholder {
+            field.placeholderAttributedString = placeholder
+        }
+        field.isEnabled = !element.style.disabled
+        field.setAccessibilityLabel(element.style.accessibilityLabel.isEmpty ? element.style.placeholder : element.style.accessibilityLabel)
+        let incoming = element.style.text
+        if field.stringValue != incoming && field.currentEditor() == nil {
+            field.stringValue = incoming
+        }
+    }
+
+    func shake() {
+        let animation = CAKeyframeAnimation(keyPath: "transform.translation.x")
+        animation.values = [0, -6, 6, -4, 4, -2, 2, 0]
+        animation.duration = 0.3
+        field.wantsLayer = true
+        field.layer?.add(animation, forKey: "shake")
+    }
+
+    func controlTextDidChange(_ obj: Notification) {
+        var text = field.stringValue
+        if limit > 0, text.count > limit {
+            text = String(text.prefix(limit))
+            field.stringValue = text
+        }
+        changed(.string(text))
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if commandSelector == #selector(NSResponder.insertNewline(_:)) {
+            onSubmit?(field.stringValue)
+            return true
+        }
+        return false
     }
 }
