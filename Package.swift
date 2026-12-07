@@ -15,7 +15,6 @@ let package = Package(
         .executable(name: "dictator", targets: ["DictatorTool"])
     ],
     dependencies: [
-        .package(name: "TGUIKit", path: "\(packagesDir)/TGUIKit"),
         .package(name: "ColorPalette", path: "\(packagesDir)/ColorPalette"),
         .package(name: "NeuralActivityViews", path: "\(packagesDir)/NeuralActivityViews"),
         .package(name: "Loom", path: "\(packagesDir)/Loom"),
@@ -67,7 +66,6 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
-                .product(name: "TGUIKit", package: "TGUIKit"),
                 .product(name: "NeuralActivityViews", package: "NeuralActivityViews"),
                 .product(name: "ColorPalette", package: "ColorPalette")
             ],

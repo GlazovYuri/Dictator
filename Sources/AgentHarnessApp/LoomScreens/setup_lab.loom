@@ -1,0 +1,116 @@
+state transportIcon = "icon:pause.fill:accent"
+state transportTitle = ""
+state transportSubtitle = ""
+state speedIndex = 1
+state playButtonTitle = ""
+state hands = true
+state scenes = []
+state troubles = []
+state homeHeight = 540
+
+SettingsPage {
+    PageHeader(
+        icon: "icon:testtube.2:violet",
+        title: l10n("section.setup.lab"),
+        subtitle: l10n("setupLab.the.first.setup.played.on.the.real.home")
+    )
+
+    SettingsCard {
+        HStack(spacing: 12, alignment: .center) {
+            RowIcon(image: transportIcon)
+            VStack(spacing: 2, alignment: .leading) {
+                Text(transportTitle)
+                    .font(.subheadline)
+                    .color(.text)
+                    .monospaced("digits")
+                    .lineLimit(1)
+                    .id("lab-transport-title")
+                Text(transportSubtitle)
+                    .font(.callout)
+                    .color(.secondary)
+                    .lineLimit(1)
+                    .id("lab-transport-subtitle")
+            }
+            Spacer()
+            HStack(spacing: 8, alignment: .center) {
+                Segments(titles: ["1×", "5×", "20×"], selected: speedIndex, compact: true)
+                    .onChange { emit("setSpeed", newValue) }
+                    .accessibilityLabel(transportSubtitle)
+                    .id("lab-speed")
+                SecondaryButton(title: l10n("setupLab.restart"))
+                    .onTap { emit("restart") }
+                    .accessibilityLabel(l10n("setupLab.restart"))
+                    .id("lab-restart")
+                PrimaryButton(title: playButtonTitle)
+                    .onTap { emit("togglePlay") }
+                    .accessibilityLabel(playButtonTitle)
+                    .id("lab-play-toggle")
+            }
+        }.padding(h: rowPadH, v: rowPadV).fillWidth().id("lab-transport")
+
+        RowDivider(inset: 52)
+
+        SettingsRow(
+            icon: "icon:hand.tap.fill:violet",
+            title: l10n("setupLab.do.steps.1.and.2.for.me"),
+            subtitle: l10n("setupLab.telegram.is.connected.at.0.12.and.the")
+        ) {
+            Toggle(value: hands)
+                .onChange { emit("setHands", newValue) }
+                .accessibilityLabel(l10n("setupLab.do.steps.1.and.2.for.me"))
+                .id("lab-hands")
+        }.id("lab-hands-row")
+    }.id("lab-transport-card")
+
+    SectionCaption(text: l10n("setupLab.jump.to.a.stage")).id("lab-scenes-caption")
+    SettingsCard {
+        Wrap(spacing: 6) {
+            for chip in slice(scenes, 0, 24) key chip.id {
+                Button {
+                    HStack(spacing: 6, alignment: .center) {
+                        Image(chip.selected ? "checkmark" : chip.symbol)
+                            .color(chip.selected ? .accentText : .text)
+                            .frame(width: 12, height: 12)
+                        Text(chip.title)
+                            .font(.callout)
+                            .color(chip.selected ? .accentText : .text)
+                            .lineLimit(1)
+                    }.padding(h: 10, v: 5)
+                }.background(chip.selected ? .accent : .surface).cornerRadius(13)
+                    .onTap { emit("jumpScene", chip.id) }
+                    .accessibilityLabel(chip.title)
+                    .accessibilityValue(chip.help)
+                    .id("lab-scene-\(chip.id)")
+            }
+        }.padding(h: rowPadH, v: rowPadV).fillWidth().id("lab-scenes")
+    }.id("lab-scenes-card")
+
+    SectionCaption(text: l10n("setupLab.something.goes.wrong")).id("lab-troubles-caption")
+    SettingsCard {
+        Wrap(spacing: 6) {
+            for chip in slice(troubles, 0, 24) key chip.id {
+                Button {
+                    HStack(spacing: 6, alignment: .center) {
+                        Image(chip.selected ? "checkmark" : chip.symbol)
+                            .color(chip.selected ? .accentText : .text)
+                            .frame(width: 12, height: 12)
+                        Text(chip.title)
+                            .font(.callout)
+                            .color(chip.selected ? .accentText : .text)
+                            .lineLimit(1)
+                    }.padding(h: 10, v: 5)
+                }.background(chip.selected ? .accent : .surface).cornerRadius(13)
+                    .onTap { emit("triggerTrouble", chip.id) }
+                    .accessibilityLabel(chip.title)
+                    .accessibilityValue(chip.help)
+                    .id("lab-trouble-\(chip.id)")
+            }
+        }.padding(h: rowPadH, v: rowPadV).fillWidth().id("lab-troubles")
+    }.id("lab-troubles-card")
+
+    SectionCaption(text: l10n("setupLab.home.as.a.new.user.sees.it")).id("lab-home-caption")
+    Media("setup-lab-home")
+        .fillWidth()
+        .frame(height: homeHeight)
+        .id("lab-home-media")
+}

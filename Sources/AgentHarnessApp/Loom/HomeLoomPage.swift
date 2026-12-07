@@ -17,6 +17,7 @@ final class HomeLoomPage: DictatorLoomPage {
 
     private let controller: HarnessController
     let state: HomePageState
+    let embedded: Bool
     private let openSection: @MainActor (Section, String?) -> Void
     private let invalidate: () -> Void
     private let confirmResetAgent: @MainActor (@MainActor @escaping () -> Void) -> Void
@@ -59,6 +60,7 @@ final class HomeLoomPage: DictatorLoomPage {
     init(
         controller: HarnessController,
         state: HomePageState = HomePageState(),
+        embedded: Bool = false,
         openSection: @escaping @MainActor (Section, String?) -> Void = { _, _ in },
         invalidate: @escaping () -> Void,
         confirmResetAgent: @MainActor @escaping (@MainActor @escaping () -> Void) -> Void = HomeLoomPage.defaultConfirmResetAgent,
@@ -66,6 +68,7 @@ final class HomeLoomPage: DictatorLoomPage {
     ) {
         self.controller = controller
         self.state = state
+        self.embedded = embedded
         self.openSection = openSection
         self.invalidate = invalidate
         self.confirmResetAgent = confirmResetAgent
@@ -603,6 +606,7 @@ final class HomeLoomPage: DictatorLoomPage {
             "desktopPreviewHeight": .int(desktopPreviewHeight),
 
             "isRehearsal": .bool(isRehearsal),
+            "embedded": .bool(embedded),
 
             "showPresence": .bool(showPresence),
             "opensAtLogin": .bool(controller.opensAtLogin),

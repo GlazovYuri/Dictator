@@ -313,7 +313,7 @@ final class DictationLoomPageTests: XCTestCase {
         var cancelInstallCalls = 0
         var activeProgress: [String: PluginInstallProgress] = [:]
         var presentedMenu: [DictatorLoomMenuItem] = []
-        var pickedLanguageArgs: (String, [SettingsPickerController.Option], String, (String) -> Void)?
+        var pickedLanguageArgs: (String, [PickerLoomPanel.Option], String, (String) -> Void)?
 
         var providers = DictationPageProviders()
         providers.engine = { engineStatus }

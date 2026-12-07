@@ -1,7 +1,6 @@
 import AppKit
 import LoomCore
 @_spi(LoomTools) import LoomUI
-import TGUIKit
 import XCTest
 @testable import AgentHarnessApp
 
@@ -91,7 +90,7 @@ final class LoomModalsTests: XCTestCase {
 
         let okButton = try XCTUnwrap(loomView.findTappable("about-ok"))
         loomView.tap(okButton)
-        XCTAssertEqual(controller.returnKeyAction(), .invoked)
+        XCTAssertTrue(controller.returnKeyAction())
         controller.viewDidDisappear(false)
     }
 
@@ -141,7 +140,7 @@ final class LoomModalsTests: XCTestCase {
 
         loomView.tap(confirmButton)
         loomView.tap(confirmButton)
-        XCTAssertEqual(controller.returnKeyAction(), .invoked)
+        XCTAssertTrue(controller.returnKeyAction())
         controller.viewDidDisappear(false)
 
         XCTAssertEqual(acceptCount, 1)

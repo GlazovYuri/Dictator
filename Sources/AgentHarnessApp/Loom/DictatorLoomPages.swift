@@ -13,6 +13,7 @@ enum DictatorLoomPages {
         telegramState: TelegramPageState = TelegramPageState(),
         telegramActivity: TelegramActivityFeed? = nil,
         computerState: ComputerPageState = ComputerPageState(),
+        setupRehearsal: SetupRehearsal? = nil,
         openSection: @escaping @MainActor (Section, String?) -> Void = { _, _ in },
         anchor: @escaping @MainActor () -> NSView? = { NSApp.keyWindow?.contentView },
         invalidate: @escaping () -> Void
@@ -20,6 +21,8 @@ enum DictatorLoomPages {
         switch section {
         case .overview:
             return HomeLoomPage(controller: controller, state: homeState, openSection: openSection, invalidate: invalidate)
+        case .setupLab:
+            return SetupLabLoomPage(rehearsal: setupRehearsal ?? SetupRehearsal(), invalidate: invalidate)
         case .plugins:
             return PluginsLoomPage(controller: controller, state: pluginsState, openSection: { openSection($0, nil) }, invalidate: invalidate)
         case .updates:

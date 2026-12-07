@@ -63,11 +63,13 @@ protocol DictatorLoomPage: AnyObject {
     func handle(event: String, args: [Value])
     func reveal(_ focus: String)
     func makeMedia(name: String) -> NSView?
+    func updateTheme()
 }
 
 extension DictatorLoomPage {
     func reveal(_ focus: String) {}
     func makeMedia(name: String) -> NSView? { nil }
+    func updateTheme() {}
 }
 
 private final class DictatorHostedMediaControl: LoomNativeControl {
@@ -143,6 +145,7 @@ final class DictatorLoomPageView: NSView {
 
     func updateTheme() {
         loomView.update(theme: DictatorLoomTheme.context())
+        page.updateTheme()
     }
 
     func reveal(_ focus: String) {

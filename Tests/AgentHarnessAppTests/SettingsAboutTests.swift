@@ -1,6 +1,5 @@
 import AppKit
 import XCTest
-import TGUIKit
 @testable import AgentHarnessApp
 
 @MainActor

@@ -1,0 +1,294 @@
+state query = ""
+state emptySearchText = ""
+state groups = []
+state searchResults = []
+state monochrome = false
+state hoveredRowID = ""
+
+state statusTitle = ""
+state statusSubtitle = ""
+state statusColorKind = "gray"
+state statusSymbol = ""
+state statusBusy = false
+state statusLabel = ""
+state statusCanOpen = false
+state statusHint = ""
+state statusHovered = false
+
+func onRowHover(rowID, isHovering) {
+    if isHovering {
+        hoveredRowID = rowID
+    } else if hoveredRowID == rowID {
+        hoveredRowID = ""
+    }
+}
+
+func clearQuery() {
+    query = ""
+    emit("search", "")
+}
+
+component SidebarStatusDot(kind) {
+    ZStack(alignment: .center) {
+        if kind == "mint" || kind == "green" {
+            Circle().fill(.meterMint).frame(width: 8, height: 8)
+        } else if kind == "amber" || kind == "orange" || kind == "yellow" {
+            Circle().fill(.meterAmber).frame(width: 8, height: 8)
+        } else if kind == "rose" {
+            Circle().fill(.meterRose).frame(width: 8, height: 8)
+        } else if kind == "red" {
+            Circle().fill(.red).frame(width: 8, height: 8)
+        } else if kind == "accent" || kind == "blue" {
+            Circle().fill(.accent).frame(width: 8, height: 8)
+        } else {
+            Circle().fill(.gray).frame(width: 8, height: 8)
+        }
+    }
+    .frame(width: 8, height: 8)
+}
+
+component SidebarBadgePill(value, selected) {
+    ZStack(alignment: .center) {
+        Text("\(value)")
+            .font(size: 11, weight: .medium)
+            .monospaced("digits")
+            .color(selected ? (monochrome ? .accent : .white) : (monochrome ? .accentText : .white))
+            .lineLimit(1)
+            .textAlign(.center)
+            .padding(h: 5)
+    }
+    .frame(minWidth: 18, height: 18)
+    .background(selected ? (monochrome ? .accentText : "white@0.28") : (monochrome ? .accent : .red))
+    .cornerRadius(9)
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 6, alignment: .center) {
+            Image("magnifyingglass")
+                .color(.secondary)
+                .frame(width: 13, height: 13)
+            TextField(l10n("settingsWindow.search"), text: $query)
+                .fillWidth()
+                .onChange { emit("search", newValue) }
+                .onTap { emit("submitSearch") }
+                .accessibilityLabel(l10n("settingsWindow.search"))
+                .id("sidebar-search")
+            if query != "" {
+                Button {
+                    ZStack(alignment: .center) {
+                        Image("xmark.circle.fill")
+                            .color(.secondary)
+                            .frame(width: 13, height: 13)
+                    }
+                    .frame(width: 20, height: 20)
+                }
+                .frame(width: 20, height: 20)
+                .onTap { clearQuery() }
+                .accessibilityLabel(l10n("computerPage.clear"))
+                .id("sidebar-search-clear")
+            }
+        }
+        .padding(h: 8)
+        .frame(height: 30)
+        .fillWidth()
+        .background("text@0.07")
+        .cornerRadius(8)
+    }
+    .padding(top: 38, bottom: 6, leading: 10, trailing: 10)
+    .fillWidth()
+
+    ScrollView {
+        VStack(spacing: 0, alignment: .leading) {
+            if trim(query) != "" {
+                if count(searchResults) == 0 {
+                    VStack(spacing: 0, alignment: .center) {
+                        Spacer().frame(height: 24)
+                        Text(emptySearchText != "" ? emptySearchText : l10n("settingsWindow.no.settings.match"))
+                            .font(size: 12)
+                            .color(.secondary)
+                            .textAlign(.center)
+                            .padding(h: 12)
+                            .fillWidth()
+                            .id("sidebar-no-results")
+                    }
+                    .fillWidth()
+                } else {
+                    VStack(spacing: 2, alignment: .leading) {
+                        for item in searchResults key item.id {
+                            Button {
+                                HStack(spacing: 8, alignment: .center) {
+                                    if item.icon != "" {
+                                        Image(item.icon).frame(width: 22, height: 22)
+                                    }
+                                    VStack(spacing: 1, alignment: .leading) {
+                                        Text(item.title)
+                                            .font(size: 13, weight: .medium)
+                                            .color(.text)
+                                            .lineLimit(1)
+                                        if item.subtitle != "" {
+                                            Text(item.subtitle)
+                                                .font(size: 11)
+                                                .color(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                    .grow(1)
+                                    .fillWidth()
+                                }
+                                .padding(h: 8, v: 5)
+                                .frame(minHeight: 34)
+                                .fillWidth()
+                                .background(hoveredRowID == "result:\(item.id)" ? "text@0.06" : .clear)
+                                .cornerRadius(8)
+                            }
+                            .frame(minHeight: 34)
+                            .fillWidth()
+                            .cornerRadius(8)
+                            .onTap { emit("openSearchResult", item.sectionID, item.focus) }
+                            .onHover { onRowHover("result:\(item.id)", hovering) }
+                            .accessibilityLabel(item.subtitle != "" ? "\(item.title), \(item.subtitle)" : item.title)
+                            .id("sidebar-result-\(item.id)")
+                        }
+                    }
+                    .padding(h: 10, v: 2)
+                    .fillWidth()
+                }
+            } else {
+                VStack(spacing: 0, alignment: .leading) {
+                    for group in groups key group.id {
+                        VStack(spacing: 2, alignment: .leading) {
+                            if group.title != "" {
+                                Text(group.title)
+                                    .font(size: 11.5, weight: .medium)
+                                    .color(.secondary)
+                                    .lineLimit(1)
+                                    .padding(top: 12, bottom: 4, leading: 8, trailing: 8)
+                                    .fillWidth()
+                                    .id("sidebar-group-\(group.id)")
+                            }
+                            for item in group.items key item.id {
+                                Button {
+                                    HStack(spacing: 8, alignment: .center) {
+                                        if item.icon != "" {
+                                            Image(item.icon).frame(width: 22, height: 22)
+                                        }
+                                        Text(item.title)
+                                            .font(size: 13, weight: .medium)
+                                            .color(item.selected ? .accentText : .text)
+                                            .lineLimit(1)
+                                            .grow(1)
+                                            .fillWidth()
+                                        if item.badge > 0 {
+                                            SidebarBadgePill(value: item.badge, selected: item.selected)
+                                                .id("sidebar-badge-\(item.id)")
+                                        }
+                                    }
+                                    .padding(h: 8)
+                                    .frame(height: 34)
+                                    .fillWidth()
+                                    .background(item.selected ? .accent : (hoveredRowID == item.id ? "text@0.06" : .clear))
+                                    .cornerRadius(8)
+                                }
+                                .frame(height: 34)
+                                .fillWidth()
+                                .cornerRadius(8)
+                                .onTap { emit("selectSection", item.id) }
+                                .onHover { onRowHover(item.id, hovering) }
+                                .accessibilityLabel(item.badge > 0 ? "\(item.title), \(item.badge)" : item.title)
+                                .accessibilitySelected(item.selected)
+                                .id("sidebar-section-\(item.id)")
+                            }
+                        }
+                        .fillWidth()
+                    }
+                }
+                .padding(h: 10, v: 2)
+                .fillWidth()
+            }
+        }
+        .fillWidth()
+    }
+    .fillWidth()
+    .grow(1)
+    .id("sidebar-scroll")
+
+    VStack(spacing: 0, alignment: .leading) {
+        HStack(spacing: 6, alignment: .center) {
+            Button {
+                HStack(spacing: 8, alignment: .center) {
+                    ZStack(alignment: .center) {
+                        if statusBusy {
+                            Spinner().id("sidebar-status-spinner")
+                        } else {
+                            SidebarStatusDot(kind: statusColorKind).id("sidebar-status-dot")
+                        }
+                    }
+                    .frame(width: 14, height: 14)
+
+                    VStack(spacing: 1, alignment: .leading) {
+                        Text(statusTitle)
+                            .font(size: 12.5, weight: .semibold)
+                            .color(.text)
+                            .lineLimit(1)
+                            .contentTransition("fade")
+                            .id("sidebar-status-title")
+                        Text(statusSubtitle)
+                            .font(size: 11)
+                            .color(.secondary)
+                            .lineLimit(1)
+                            .contentTransition("fade")
+                            .id("sidebar-status-subtitle")
+                    }
+                    .grow(1)
+                    .fillWidth()
+                }
+                .padding(top: 0, bottom: 0, leading: 10, trailing: 0)
+                .fillWidth()
+                .fillHeight()
+            }
+            .grow(1)
+            .fillWidth()
+            .fillHeight()
+            .disabled(!statusCanOpen)
+            .onTap {
+                if statusCanOpen {
+                    emit("openStatus")
+                }
+            }
+            .onHover { statusHovered = hovering }
+            .tooltip(statusHint)
+            .accessibilityLabel("\(statusTitle), \(statusSubtitle)")
+            .id("sidebar-status-open")
+
+            if statusSymbol != "" {
+                Button {
+                    ZStack(alignment: .center) {
+                        Image(statusSymbol)
+                            .color(.accent)
+                            .frame(width: 11, height: 11)
+                    }
+                    .frame(width: 28, height: 28)
+                }
+                .frame(width: 28, height: 28)
+                .background("text@0.08")
+                .cornerRadius(14)
+                .onTap { emit("statusAction") }
+                .tooltip(statusLabel)
+                .accessibilityLabel(statusLabel != "" ? statusLabel : statusSymbol)
+                .id("sidebar-status-action")
+            }
+        }
+        .padding(top: 0, bottom: 0, leading: 0, trailing: 10)
+        .frame(height: 52)
+        .fillWidth()
+        .background(statusCanOpen && statusHovered ? "text@0.10" : "text@0.06")
+        .cornerRadius(12)
+        .id("sidebar-status-card")
+    }
+    .padding(top: 8, bottom: 10, leading: 10, trailing: 10)
+    .fillWidth()
+}
+.frame(width: 220)
+.fillHeight()
+.background(.clear)

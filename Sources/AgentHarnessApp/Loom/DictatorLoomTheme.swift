@@ -2,7 +2,6 @@ import AppKit
 import ColorPalette
 import LoomCore
 import LoomUI
-import TGUIKit
 
 @MainActor
 enum DictatorLoomTheme {
@@ -51,7 +50,7 @@ enum DictatorLoomTheme {
     }
 
     static func theme() -> LoomTheme {
-        let colors = presentation.colors
+        let colors = SettingsTheme.palette
         let isDark = colors.isDark
         let accent = SettingsTheme.monochrome ? (isDark ? NSColor(0x9a9a9a) : NSColor(0x000000)) : colors.accent
         let accentText = SettingsTheme.monochrome ? colors.underSelectedColor : NSColor.white
@@ -106,7 +105,7 @@ enum DictatorLoomTheme {
                 DictatorLoomTheme.image(named: name)
             }
         })
-        result.imageScale = System.backingScale
+        result.imageScale = SettingsTheme.backingScale
         return result
     }
 
@@ -151,40 +150,72 @@ struct DictatorLoomMenuItem {
     }
 }
 
+private final class DictatorMenuActionTarget: NSObject {
+    private let handler: @MainActor () -> Void
+
+    init(_ handler: @escaping @MainActor () -> Void) {
+        self.handler = handler
+    }
+
+    @objc func invoke(_ sender: Any?) {
+        MainActor.assumeIsolated {
+            handler()
+        }
+    }
+}
+
 @MainActor
 enum DictatorLoomMenu {
-    static func present(_ menu: ContextMenu, selectedItem: NSMenuItem? = nil) {
-        if let event = NSApp.currentEvent, let view = event.window?.contentView ?? NSApp.keyWindow?.contentView {
-            SettingsMenuPresenter.present(menu, event: event, in: view)
-            return
-        }
-        menu.popUp(positioning: selectedItem, at: NSEvent.mouseLocation, in: nil)
+    private static weak var activeMenu: NSMenu?
+
+    static func closeAll() {
+        activeMenu?.cancelTracking()
+        activeMenu = nil
     }
 
     static func present(items: [DictatorLoomMenuItem]) {
-        let menu = ContextMenu()
+        closeAll()
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        var targets: [DictatorMenuActionTarget] = []
         var selectedItem: NSMenuItem?
         for entry in items {
             if entry.separatorBefore && !menu.items.isEmpty {
-                menu.addItem(ContextSeparatorItem())
+                menu.addItem(.separator())
             }
-            let item = ContextMenuItem(
-                entry.title,
-                handler: {
-                    MainActor.assumeIsolated {
-                        entry.action()
-                    }
-                },
-                state: entry.selected ? .on : nil,
-                itemMode: entry.destructive ? .destruct : .normal
-            )
+            let target = DictatorMenuActionTarget(entry.action)
+            targets.append(target)
+            let item = NSMenuItem(title: entry.title, action: #selector(DictatorMenuActionTarget.invoke(_:)), keyEquivalent: "")
+            item.target = target
             item.isEnabled = entry.enabled
+            item.state = entry.selected ? .on : .off
+            if entry.destructive {
+                let color = entry.enabled ? SettingsTheme.palette.redUI : SettingsTheme.palette.redUI.withAlphaComponent(0.45)
+                item.attributedTitle = NSAttributedString(
+                    string: entry.title,
+                    attributes: [.foregroundColor: color, .font: NSFont.menuFont(ofSize: 0)]
+                )
+            }
             if entry.selected {
                 selectedItem = item
             }
             menu.addItem(item)
         }
-        present(menu, selectedItem: selectedItem)
+        activeMenu = menu
+        defer {
+            if activeMenu === menu {
+                activeMenu = nil
+            }
+        }
+        withExtendedLifetime(targets) {
+            if let event = NSApp?.currentEvent,
+               event.type == .leftMouseDown || event.type == .leftMouseUp || event.type == .rightMouseDown || event.type == .rightMouseUp,
+               let view = event.window?.contentView ?? NSApp?.keyWindow?.contentView {
+                NSMenu.popUpContextMenu(menu, with: event, for: view)
+            } else {
+                menu.popUp(positioning: selectedItem, at: NSEvent.mouseLocation, in: nil)
+            }
+        }
     }
 }
 
@@ -232,7 +263,7 @@ final class DictatorLogScrollView: NSView {
     }
 
     func applyTheme() {
-        let colors = presentation.colors
+        let colors = SettingsTheme.palette
         layer?.backgroundColor = colors.background.cgColor
         scroll.appearance = NSAppearance(named: colors.isDark ? .darkAqua : .aqua)
         textView.textColor = colors.text

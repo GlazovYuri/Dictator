@@ -1,7 +1,6 @@
 import AppKit
 import Metal
 import QuartzCore
-import TGUIKit
 
 enum SettingsDustMotion {
     static let start: Float = 0.35
@@ -316,8 +315,8 @@ enum SettingsDust {
             return nil
         }
         let scale = window.backingScaleFactor
-        let covered = isVeiled() || ((window as? Window).map { hasModals($0) } ?? false)
-        let shot = covered ? nil : (window as? Window)?.windowImageShot()
+        let covered = isVeiled() || DictatorModals.hasModals(in: window)
+        let shot = covered ? nil : window.windowImageShot()
         let zoom = shot.map { CGFloat($0.width) / max(1, window.frame.width) } ?? scale
         let space = shot?.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)
         var parts: [(rect: NSRect, context: CGContext)] = []

@@ -28,9 +28,9 @@ final class DictationLoomPage: DictatorLoomPage {
     var presentMenu: @MainActor ([DictatorLoomMenuItem]) -> Void
     var presentLanguagePicker: @MainActor (
         String,
-        [SettingsPickerController.Option],
+        [PickerLoomPanel.Option],
         String,
-        SettingsPickerController.Copy,
+        PickerLoomPanel.Copy,
         @escaping (String) -> Void
     ) -> Void
 
@@ -68,11 +68,12 @@ final class DictationLoomPage: DictatorLoomPage {
         self.cancelInstall = { [weak controller] in controller?.cancelInstall() }
         self.presentMenu = { DictatorLoomMenu.present(items: $0) }
         self.presentLanguagePicker = { title, options, selected, copy, choose in
-            SettingsPickerController.present(
+            PickerLoomPanel.present(
                 title: title,
                 options: options,
                 selectedID: selected,
                 copy: copy,
+                in: SettingsWindow.present(),
                 choose: choose
             )
         }
@@ -291,10 +292,10 @@ final class DictationLoomPage: DictatorLoomPage {
         case "pickLanguage":
             let selected = store.settings.locale ?? ""
             let automatic = L10n.tr("dictationOnboardingView.automatic")
-            let options = [SettingsPickerController.Option(id: "", title: automatic)]
-                + store.status.languages.map { SettingsPickerController.Option(id: $0.id, title: $0.title) }
+            let options = [PickerLoomPanel.Option(id: "", title: automatic)]
+                + store.status.languages.map { PickerLoomPanel.Option(id: $0.id, title: $0.title) }
             let title = L10n.tr("dictationOnboardingView.language")
-            let copy = SettingsPickerController.Copy(
+            let copy = PickerLoomPanel.Copy(
                 searchPlaceholder: L10n.tr("dictationPage.search.languages"),
                 emptyTitle: L10n.tr("dictationPage.no.languages.found"),
                 emptySubtitle: L10n.tr("dictationPage.try.a.language.name.or.a.code.like")

@@ -1,16 +1,24 @@
 import AppKit
 import LoomCore
 import LoomUI
-import TGUIKit
 
-private final class SettingsAlertHostView: View {
+private final class SettingsAlertHostView: NSView {
     private(set) var loomView: LoomView?
+    var onAppearanceChange: (() -> Void)?
 
-    required init(frame frameRect: NSRect) {
+    override var isFlipped: Bool { true }
+
+    override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        wantsLayer = true
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        onAppearanceChange?()
+    }
 
     func install(_ loomView: LoomView) {
         self.loomView?.removeFromSuperview()
@@ -27,7 +35,7 @@ private final class SettingsAlertHostView: View {
     }
 }
 
-final class SettingsAlertController: ModalViewController {
+final class SettingsAlertController: DictatorModalController {
     static let padding: CGFloat = 20
     static let buttonHeight: CGFloat = 40
 
@@ -57,42 +65,53 @@ final class SettingsAlertController: ModalViewController {
         let infoHeight = normalizedInfo.map { Self.measuredTextHeight($0, font: .systemFont(ofSize: 13, weight: .regular), width: inner) }
         let height = SettingsAlertController.padding + titleHeight + (infoHeight.map { 6 + $0 } ?? 0) + 22 + SettingsAlertController.buttonHeight + SettingsAlertController.padding
         super.init(frame: NSMakeRect(0, 0, width, ceil(height)))
-        bar = .init(height: 0)
     }
 
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func viewClass() -> AnyClass { SettingsAlertHostView.self }
+    override func makeView() -> NSView {
+        SettingsAlertHostView(frame: NSRect(origin: .zero, size: frame.size))
+    }
 
     private var hostView: SettingsAlertHostView { view as! SettingsAlertHostView }
+
+    override var containerBackground: NSColor {
+        SettingsTheme.palette.background
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         let view = hostView
-        view.backgroundColor = presentation.colors.background
-        MainActor.assumeIsolated {
-            guard let document = try? DictatorLoomCatalog.document(id: "alert") else { return }
-            let context = DictatorLoomTheme.context()
-            let loomView = LoomView(
-                document: document,
-                theme: context.theme,
-                initialState: makeInitialState(),
-                frame: view.bounds,
-                native: context,
-                trust: .app
-            )
-            loomView.onEmit = { [weak self] event, _ in
-                MainActor.assumeIsolated {
-                    self?.handle(event: event)
-                }
-            }
-            view.install(loomView)
-            loomView.updateNow()
-            self.loomView = loomView
+        view.layer?.backgroundColor = SettingsTheme.palette.background.cgColor
+        view.onAppearanceChange = { [weak self] in
+            self?.updateTheme()
         }
+        guard let document = try? DictatorLoomCatalog.document(id: "alert") else { return }
+        let context = DictatorLoomTheme.context()
+        let loomView = LoomView(
+            document: document,
+            theme: context.theme,
+            initialState: makeInitialState(),
+            frame: view.bounds,
+            native: context,
+            trust: .app
+        )
+        loomView.onEmit = { [weak self] event, _ in
+            MainActor.assumeIsolated {
+                self?.handle(event: event)
+            }
+        }
+        view.install(loomView)
+        loomView.updateNow()
+        self.loomView = loomView
         view.setAccessibilityLabel(titleText)
         view.needsLayout = true
-        readyOnce()
+    }
+
+    override func updateTheme() {
+        guard isViewLoaded else { return }
+        SettingsTheme.apply()
+        hostView.layer?.backgroundColor = SettingsTheme.palette.background.cgColor
+        loomView?.update(theme: DictatorLoomTheme.context())
+        loomView?.updateNow()
     }
 
     override var shouldCloseAllTheSameModals: Bool { false }
@@ -122,9 +141,7 @@ final class SettingsAlertController: ModalViewController {
         guard !answered else { return }
         answered = true
         close()
-        MainActor.assumeIsolated {
-            SettingsDust.veil(for: 0.4)
-        }
+        SettingsDust.veil(for: 0.4)
         accept()
     }
 
@@ -135,9 +152,9 @@ final class SettingsAlertController: ModalViewController {
         dismissed()
     }
 
-    override func returnKeyAction() -> KeyHandlerResult {
+    override func returnKeyAction() -> Bool {
         confirm()
-        return .invoked
+        return true
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -170,6 +187,9 @@ enum SettingsAlert {
     static func confirm(_ title: String, _ text: String? = nil, ok: String, cancel: String = L10n.tr("hUDLabView.cancel"), destructive: Bool = false, declined: @escaping () -> Void = {}, _ accept: @escaping () -> Void) {
         NSApp.activate(ignoringOtherApps: true)
         let window = SettingsWindow.present()
-        showModal(with: SettingsAlertController(title: title, text: text, ok: ok, cancel: cancel, destructive: destructive, accept: accept, dismissed: declined), for: window)
+        DictatorModals.show(
+            SettingsAlertController(title: title, text: text, ok: ok, cancel: cancel, destructive: destructive, accept: accept, dismissed: declined),
+            in: window
+        )
     }
 }

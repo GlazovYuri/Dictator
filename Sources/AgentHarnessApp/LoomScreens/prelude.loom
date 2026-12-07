@@ -4,16 +4,22 @@ let cardRadius = 10
 let rowPadH = 14
 let rowPadV = 11
 
-component SettingsPage {
-    ScrollView {
-        HStack(spacing: 0, alignment: .top) {
-            Spacer()
-            VStack(spacing: 0, alignment: .leading) {
-                content
-            }.padding(top: 0, bottom: 28, leading: pageInset, trailing: pageInset).fillWidth().frame(maxWidth: pageMaxWidth + pageInset * 2)
-            Spacer()
-        }.fillWidth()
-    }.fillWidth().background(.groupedBackground)
+component SettingsPage(embedded = false) {
+    if embedded {
+        VStack(spacing: 0, alignment: .leading) {
+            content
+        }.fillWidth().background(.groupedBackground)
+    } else {
+        ScrollView {
+            HStack(spacing: 0, alignment: .top) {
+                Spacer()
+                VStack(spacing: 0, alignment: .leading) {
+                    content
+                }.padding(top: 0, bottom: 28, leading: pageInset, trailing: pageInset).fillWidth().frame(maxWidth: pageMaxWidth + pageInset * 2)
+                Spacer()
+            }.fillWidth()
+        }.fillWidth().background(.groupedBackground)
+    }
 }
 
 component PageHeader(icon = "", title, subtitle = "") {

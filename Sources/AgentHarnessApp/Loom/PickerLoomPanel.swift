@@ -62,7 +62,39 @@ final class PickerLoomPanel: NSObject, NSWindowDelegate {
         }
     }
 
+    private final class HostView: NSView {
+        var onAppearanceChange: (() -> Void)?
+
+        override func viewDidChangeEffectiveAppearance() {
+            super.viewDidChangeEffectiveAppearance()
+            onAppearanceChange?()
+        }
+    }
+
     private static var activePanels: [PickerLoomPanel] = []
+
+    static func hasOpenPanel(in parent: NSWindow?) -> Bool {
+        activePanels.removeAll { !$0.isOpen }
+        guard let parent else {
+            return !activePanels.isEmpty
+        }
+        return activePanels.contains { $0.parentWindow === parent }
+    }
+
+    static func closeAll(in parent: NSWindow?) {
+        activePanels.removeAll { !$0.isOpen }
+        let targets = parent.map { window in activePanels.filter { $0.parentWindow === window } } ?? activePanels
+        for picker in targets.reversed() {
+            picker.close()
+        }
+    }
+
+    static func updateThemeAll() {
+        activePanels.removeAll { !$0.isOpen }
+        for picker in activePanels {
+            picker.updateTheme()
+        }
+    }
 
     let pickerTitle: String
     let selectedID: String?
@@ -74,7 +106,7 @@ final class PickerLoomPanel: NSObject, NSWindowDelegate {
     private let choose: (String) -> Void
     private(set) var panel: NSPanel?
     private weak var parentWindow: NSWindow?
-    private var keyMonitor: Any?
+    nonisolated(unsafe) private var keyMonitor: Any?
     private var presentedAsSheet = false
 
     private(set) var results: [Option] = []
@@ -118,7 +150,7 @@ final class PickerLoomPanel: NSObject, NSWindowDelegate {
         self.options = options.filter { known.insert($0.id).inserted }
 
         let initialSize = NSSize(width: Self.width, height: Self.panelHeight(options: self.options.count))
-        let hostView = NSView(frame: NSRect(origin: .zero, size: initialSize))
+        let hostView = HostView(frame: NSRect(origin: .zero, size: initialSize))
         hostView.wantsLayer = true
         hostView.layer?.cornerRadius = 14
         hostView.layer?.cornerCurve = .continuous
@@ -151,6 +183,10 @@ final class PickerLoomPanel: NSObject, NSWindowDelegate {
 
         super.init()
 
+        hostView.onAppearanceChange = { [weak self] in
+            self?.updateTheme()
+        }
+
         loomView.autoresizingMask = [.width, .height]
         loomView.onEmit = { [weak self] event, args in
             MainActor.assumeIsolated {
@@ -161,6 +197,12 @@ final class PickerLoomPanel: NSObject, NSWindowDelegate {
 
         applyBorderColor()
         filter("")
+    }
+
+    deinit {
+        if let monitor = keyMonitor {
+            NSEvent.removeMonitor(monitor)
+        }
     }
 
     @discardableResult
@@ -393,7 +435,9 @@ final class PickerLoomPanel: NSObject, NSWindowDelegate {
     }
 
     func updateTheme() {
+        SettingsTheme.apply()
         loomView.update(theme: DictatorLoomTheme.context())
+        loomView.updateNow()
         applyBorderColor()
     }
 

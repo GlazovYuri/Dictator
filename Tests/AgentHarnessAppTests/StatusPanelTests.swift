@@ -1,4 +1,4 @@
-import TGUIKit
+import AppKit
 import XCTest
 @testable import AgentHarnessApp
 
@@ -103,45 +103,45 @@ final class StatusPanelTests: XCTestCase {
     }
 
     func testThePanelIsAsTallAsItsRows() {
-        let view = StatusPanelView(frame: NSMakeRect(0, 0, StatusPanelView.width, 300))
+        let view = StatusPanelLoomView(frame: NSMakeRect(0, 0, StatusPanelLoomView.width, 300))
         let short = view.update(sample([[command(.stop), command(.open)], [command(.check), command(.quit)]]), animated: false)
         let same = view.update(sample([[command(.start), command(.open)], [command(.check, enabled: false), command(.quit)]]), animated: false)
         let tall = view.update(sample([[command(.attention), command(.stop), command(.open)], [command(.restart), command(.check), command(.quit)]]), animated: false)
         XCTAssertEqual(same, short)
-        XCTAssertEqual(tall, short + 2 * StatusPanelRow.height)
+        XCTAssertEqual(tall, short + 2 * StatusPanelLoomView.rowHeight)
         XCTAssertEqual(view.update(sample([[command(.stop), command(.open)], [command(.check), command(.quit)]]), animated: false), short, "the panel shrinks back when the extra rows go away")
     }
 
     func testTheKeyboardWalksTheEnabledRowsAndRunsTheChosenOne() {
-        let view = StatusPanelView(frame: NSMakeRect(0, 0, StatusPanelView.width, 300))
+        let view = StatusPanelLoomView(frame: NSMakeRect(0, 0, StatusPanelLoomView.width, 300))
         var ran: [StatusPanelCommand.Role] = []
         var visited: [Section] = []
         view.activate = { ran.append($0.role) }
         view.visit = { visited.append($0.section) }
         _ = view.update(sample([[command(.stop), command(.open)], [command(.check, enabled: false), command(.quit)]]), animated: false)
-        XCTAssertFalse(view.fire(), "nothing is chosen until a key moves the focus")
-        view.move(1)
-        XCTAssertTrue(view.fire())
-        view.move(1)
-        XCTAssertTrue(view.fire())
-        view.move(1)
-        XCTAssertTrue(view.fire())
+        XCTAssertFalse(view.activateSelected(), "nothing is chosen until a key moves the focus")
+        view.select(delta: 1)
+        XCTAssertTrue(view.activateSelected())
+        view.select(delta: 1)
+        XCTAssertTrue(view.activateSelected())
+        view.select(delta: 1)
+        XCTAssertTrue(view.activateSelected())
         XCTAssertEqual(ran, [.stop, .open, .quit], "the first press of ↓ lands on the first row and a disabled row is skipped")
-        view.move(1)
-        XCTAssertTrue(view.fire())
+        view.select(delta: 1)
+        XCTAssertTrue(view.activateSelected())
         XCTAssertEqual(visited, [.model], "past the last row the focus wraps to the first tile")
-        view.move(-1)
-        XCTAssertTrue(view.fire())
+        view.select(delta: -1)
+        XCTAssertTrue(view.activateSelected())
         XCTAssertEqual(ran.last, .quit)
     }
 
     func testUpFromNothingChoosesTheLastRow() {
-        let view = StatusPanelView(frame: NSMakeRect(0, 0, StatusPanelView.width, 300))
+        let view = StatusPanelLoomView(frame: NSMakeRect(0, 0, StatusPanelLoomView.width, 300))
         var ran: [StatusPanelCommand.Role] = []
         view.activate = { ran.append($0.role) }
         _ = view.update(sample([[command(.stop), command(.open)], [command(.check), command(.quit)]]), animated: false)
-        view.move(-1)
-        XCTAssertTrue(view.fire())
+        view.select(delta: -1)
+        XCTAssertTrue(view.activateSelected())
         XCTAssertEqual(ran, [.quit])
     }
 
@@ -163,22 +163,26 @@ final class StatusPanelTests: XCTestCase {
     }
 
     func testTheBrainRunsOnlyWhileTheHeaderIsInAWindow() {
-        let view = StatusPanelView(frame: NSMakeRect(0, 0, StatusPanelView.width, 400))
+        let view = StatusPanelLoomView(frame: NSMakeRect(0, 0, StatusPanelLoomView.width, 400))
         _ = view.update(sample([[command(.stop), command(.open)], [command(.check), command(.quit)]]), animated: false)
-        XCTAssertNil(view.header.mind, "nothing animates before the panel is shown")
-        XCTAssertFalse(view.header.icon.isHidden)
-        let host = NSWindow(contentRect: NSMakeRect(0, 0, StatusPanelView.width, 400), styleMask: [.borderless], backing: .buffered, defer: true)
-        let root = View(frame: NSMakeRect(0, 0, StatusPanelView.width, 400))
+        view.layoutSubtreeIfNeeded()
+        view.loomView.updateNow()
+        XCTAssertNil(view.brainView.mind, "nothing animates before the panel is shown")
+        XCTAssertFalse(view.brainView.iconView.isHidden)
+        let host = NSWindow(contentRect: NSMakeRect(0, 0, StatusPanelLoomView.width, 400), styleMask: [.borderless], backing: .buffered, defer: true)
+        let root = NSView(frame: NSMakeRect(0, 0, StatusPanelLoomView.width, 400))
         host.contentView = root
         root.addSubview(view)
-        XCTAssertEqual(view.header.mind != nil, SettingsMotion.enabled)
-        XCTAssertEqual(view.header.icon.isHidden, view.header.mind != nil, "the corner shows the brain or the icon, never both and never neither")
-        if let mind = view.header.mind {
-            XCTAssertTrue(view.header.bounds.contains(mind.frame))
+        view.layoutSubtreeIfNeeded()
+        view.loomView.updateNow()
+        XCTAssertEqual(view.brainView.mind != nil, SettingsMotion.enabled)
+        XCTAssertEqual(view.brainView.iconView.isHidden, view.brainView.mind != nil, "the corner shows the brain or the icon, never both and never neither")
+        if let mind = view.brainView.mind {
+            XCTAssertTrue(view.brainView.bounds.contains(mind.frame))
         }
         view.removeFromSuperview()
-        XCTAssertNil(view.header.mind, "a closed panel leaves no brain running")
-        XCTAssertFalse(view.header.icon.isHidden)
+        XCTAssertNil(view.brainView.mind, "a closed panel leaves no brain running")
+        XCTAssertFalse(view.brainView.iconView.isHidden)
     }
 
     func testAPointerAtTheTopEdgeOfTheScreenIsStillOnTheIcon() {
@@ -275,30 +279,32 @@ final class StatusPanelTests: XCTestCase {
     }
 
     func testReleasingAPressOverARowRunsIt() {
-        let host = NSWindow(contentRect: NSMakeRect(0, 0, StatusPanelView.width, 400), styleMask: [.borderless], backing: .buffered, defer: true)
-        let view = StatusPanelView(frame: NSMakeRect(0, 0, StatusPanelView.width, 400))
+        let host = NSWindow(contentRect: NSMakeRect(0, 0, StatusPanelLoomView.width, 400), styleMask: [.borderless], backing: .buffered, defer: true)
+        let view = StatusPanelLoomView(frame: NSMakeRect(0, 0, StatusPanelLoomView.width, 400))
         var ran: [StatusPanelCommand.Role] = []
         var visited: [Section] = []
         view.activate = { ran.append($0.role) }
         view.visit = { visited.append($0.section) }
         let height = view.update(sample([[command(.stop), command(.open)], [command(.check, enabled: false), command(.quit)]]), animated: false)
-        let root = View(frame: NSMakeRect(0, 0, StatusPanelView.width, 400))
+        let root = NSView(frame: NSMakeRect(0, 0, StatusPanelLoomView.width, 400))
         host.contentView = root
-        view.frame = NSMakeRect(0, 0, StatusPanelView.width, height)
+        view.frame = NSMakeRect(0, 0, StatusPanelLoomView.width, height)
         root.addSubview(view)
+        view.layoutSubtreeIfNeeded()
+        view.loomView.updateNow()
         func point(_ x: CGFloat, _ y: CGFloat) -> NSPoint {
             return view.convert(NSMakePoint(x, y), to: nil)
         }
-        let first = StatusPanelHeader.height + StatusPanelTile.height + 10 + 4
-        XCTAssertTrue(view.release(at: point(160, first + StatusPanelRow.height * 0.5)))
-        XCTAssertTrue(view.release(at: point(160, first + StatusPanelRow.height * 1.5)))
+        let first = StatusPanelLoomView.headerHeight + StatusPanelLoomView.tileHeight + 10 + 4
+        XCTAssertTrue(view.release(at: point(160, first + StatusPanelLoomView.rowHeight * 0.5)))
+        XCTAssertTrue(view.release(at: point(160, first + StatusPanelLoomView.rowHeight * 1.5)))
         XCTAssertEqual(ran, [.stop, .open])
-        XCTAssertTrue(view.release(at: point(40, StatusPanelHeader.height + 20)))
+        XCTAssertTrue(view.release(at: point(40, StatusPanelLoomView.headerHeight + 20)))
         XCTAssertEqual(visited, [.model])
         XCTAssertFalse(view.release(at: point(160, 30)), "the header is not a button")
-        let second = first + StatusPanelRow.height * 2 + 4 + 8 + 4
-        XCTAssertFalse(view.release(at: point(160, second + StatusPanelRow.height * 0.5)), "a disabled row does nothing")
-        XCTAssertTrue(view.release(at: point(160, second + StatusPanelRow.height * 1.5)))
+        let second = first + StatusPanelLoomView.rowHeight * 2 + 4 + 8 + 4
+        XCTAssertFalse(view.release(at: point(160, second + StatusPanelLoomView.rowHeight * 0.5)), "a disabled row does nothing")
+        XCTAssertTrue(view.release(at: point(160, second + StatusPanelLoomView.rowHeight * 1.5)))
         XCTAssertEqual(ran, [.stop, .open, .quit])
     }
 }

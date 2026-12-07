@@ -2,7 +2,6 @@ import AppKit
 import Foundation
 import HarnessCore
 import LoomCore
-import TGUIKit
 
 @MainActor
 final class MemoryLoomPage: DictatorLoomPage {
@@ -52,17 +51,12 @@ final class MemoryLoomPage: DictatorLoomPage {
         self.syncDeepMemoryNow = { [weak controller] in controller?.syncDeepMemoryNow() }
         self.clearMemory = { [weak controller] in controller?.clearMemory() }
         self.presentKindMenu = { titles, selected, choose in
-            let menu = ContextMenu()
-            var selectedItem: NSMenuItem?
-            for (index, title) in titles.enumerated() {
-                let isSelected = index == selected
-                let item = ContextMenuItem(title, handler: { choose(index) }, state: isSelected ? .on : .off, itemMode: .normal)
-                if isSelected {
-                    selectedItem = item
+            let items = titles.enumerated().map { index, title in
+                DictatorLoomMenuItem(title, selected: index == selected) {
+                    choose(index)
                 }
-                menu.addItem(item)
             }
-            DictatorLoomMenu.present(menu, selectedItem: selectedItem)
+            DictatorLoomMenu.present(items: items)
         }
     }
 

@@ -1,7 +1,6 @@
 import AppKit
 import HarnessCore
 import LoomCore
-import TGUIKit
 
 @MainActor
 final class ModelLoomPage: DictatorLoomPage {
@@ -17,7 +16,7 @@ final class ModelLoomPage: DictatorLoomPage {
 
     var openURL: (URL) -> Void
     var confirmRemoveAccount: (LLMProvider, @escaping () -> Void) -> Void
-    var showModelPicker: (String, [SettingsPickerController.Option], String, SettingsPickerController.Copy, @escaping (String) -> Void) -> Void
+    var showModelPicker: (String, [PickerLoomPanel.Option], String, PickerLoomPanel.Copy, @escaping (String) -> Void) -> Void
     var presentDailyLimitMenu: ([Int], Int, @escaping (Int) -> Void) -> Void
 
     var useAccount: (LLMProvider, @escaping (String?) -> Void) -> Void
@@ -57,21 +56,22 @@ final class ModelLoomPage: DictatorLoomPage {
             }
         }
         self.showModelPicker = { title, options, selected, copy, choose in
-            SettingsPickerController.present(title: title, options: options, selectedID: selected, copy: copy, choose: choose)
+            _ = PickerLoomPanel.present(
+                title: title,
+                options: options,
+                selectedID: selected,
+                copy: copy,
+                in: SettingsWindow.present(),
+                choose: choose
+            )
         }
         self.presentDailyLimitMenu = { limits, selected, choose in
-            let menu = ContextMenu()
-            var selectedItem: NSMenuItem?
-            for limit in limits {
-                let title = Self.dailyLimitTitle(limit)
-                let isSelected = limit == selected
-                let item = ContextMenuItem(title, handler: { choose(limit) }, state: isSelected ? .on : .off, itemMode: .normal)
-                if isSelected {
-                    selectedItem = item
+            let items = limits.map { limit in
+                DictatorLoomMenuItem(Self.dailyLimitTitle(limit), selected: limit == selected) {
+                    choose(limit)
                 }
-                menu.addItem(item)
             }
-            DictatorLoomMenu.present(menu, selectedItem: selectedItem)
+            DictatorLoomMenu.present(items: items)
         }
 
         self.useAccount = { [weak controller] provider, completion in
@@ -561,9 +561,9 @@ final class ModelLoomPage: DictatorLoomPage {
         let models = controller.models
         let options = ([selected] + models)
             .filter { !$0.isEmpty }
-            .map { SettingsPickerController.Option(id: $0, title: $0) }
-        let fallback = fallbackTitle.map { [SettingsPickerController.Option(id: "", title: $0)] } ?? []
-        let copy = SettingsPickerController.Copy(
+            .map { PickerLoomPanel.Option(id: $0, title: $0) }
+        let fallback = fallbackTitle.map { [PickerLoomPanel.Option(id: "", title: $0)] } ?? []
+        let copy = PickerLoomPanel.Copy(
             searchPlaceholder: L10n.tr("modelPage.search.models"),
             emptyTitle: L10n.tr("modelPage.no.models.found"),
             emptySubtitle: L10n.tr("modelPage.try.a.shorter.model.name.or.search.by")

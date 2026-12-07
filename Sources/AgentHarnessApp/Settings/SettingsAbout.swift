@@ -1,7 +1,6 @@
 import AppKit
 import LoomCore
 import LoomUI
-import TGUIKit
 
 struct DictatorBuildInfo: Equatable {
     let version: String
@@ -101,14 +100,23 @@ struct DictatorBuildInfo: Equatable {
     }
 }
 
-private final class SettingsAboutHostView: View {
+private final class SettingsAboutHostView: NSView {
     private(set) var loomView: LoomView?
+    var onAppearanceChange: (() -> Void)?
 
-    required init(frame frameRect: NSRect) {
+    override var isFlipped: Bool { true }
+
+    override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        wantsLayer = true
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        onAppearanceChange?()
+    }
 
     func install(_ loomView: LoomView) {
         self.loomView?.removeFromSuperview()
@@ -125,7 +133,7 @@ private final class SettingsAboutHostView: View {
     }
 }
 
-final class SettingsAboutController: ModalViewController {
+final class SettingsAboutController: DictatorModalController {
     static let width: CGFloat = 320
     static let iconSide: CGFloat = 96
     static let top: CGFloat = 34
@@ -157,17 +165,16 @@ final class SettingsAboutController: ModalViewController {
         let text = 14 + titleHeight + 4 + versionHeight + (detailsHeight > 0 ? 8 + detailsHeight : 0)
         let height = SettingsAboutController.top + SettingsAboutController.iconSide + text + 18 + SettingsAboutController.buttonHeight + SettingsAboutController.bottom
         super.init(frame: NSMakeRect(0, 0, SettingsAboutController.width, ceil(height)))
-        bar = .init(height: 0)
     }
 
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func viewClass() -> AnyClass { SettingsAboutHostView.self }
+    override func makeView() -> NSView {
+        SettingsAboutHostView(frame: NSRect(origin: .zero, size: frame.size))
+    }
 
     private var hostView: SettingsAboutHostView { view as! SettingsAboutHostView }
 
     override var containerBackground: NSColor {
-        return presentation.colors.listBackground
+        return SettingsTheme.palette.listBackground
     }
 
     override var shouldCloseAllTheSameModals: Bool { true }
@@ -175,33 +182,40 @@ final class SettingsAboutController: ModalViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         let view = hostView
-        view.backgroundColor = presentation.colors.listBackground
-        MainActor.assumeIsolated {
-            guard let document = try? DictatorLoomCatalog.document(id: "about") else { return }
-            let context = Self.makeContext()
-            let loomView = LoomView(
-                document: document,
-                theme: context.theme,
-                initialState: makeInitialState(),
-                frame: view.bounds,
-                native: context,
-                trust: .app
-            )
-            loomView.onEmit = { [weak self] event, _ in
-                MainActor.assumeIsolated {
-                    self?.handle(event: event)
-                }
-            }
-            view.install(loomView)
-            loomView.updateNow()
-            self.loomView = loomView
+        view.layer?.backgroundColor = SettingsTheme.palette.listBackground.cgColor
+        view.onAppearanceChange = { [weak self] in
+            self?.updateTheme()
         }
+        guard let document = try? DictatorLoomCatalog.document(id: "about") else { return }
+        let context = Self.makeContext()
+        let loomView = LoomView(
+            document: document,
+            theme: context.theme,
+            initialState: makeInitialState(),
+            frame: view.bounds,
+            native: context,
+            trust: .app
+        )
+        loomView.onEmit = { [weak self] event, _ in
+            MainActor.assumeIsolated {
+                self?.handle(event: event)
+            }
+        }
+        view.install(loomView)
+        loomView.updateNow()
+        self.loomView = loomView
         view.setAccessibilityLabel((["Dictator", info.versionText] + detailLines).joined(separator: ", "))
         view.needsLayout = true
-        readyOnce()
     }
 
-    @MainActor
+    override func updateTheme() {
+        guard isViewLoaded else { return }
+        SettingsTheme.apply()
+        hostView.layer?.backgroundColor = SettingsTheme.palette.listBackground.cgColor
+        loomView?.update(theme: Self.makeContext())
+        loomView?.updateNow()
+    }
+
     private static func makeContext() -> LoomUIContext {
         var context = DictatorLoomTheme.context()
         let baseImages = context.theme.images
@@ -231,7 +245,6 @@ final class SettingsAboutController: ModalViewController {
         ]
     }
 
-    @MainActor
     private func handle(event: String) {
         switch event {
         case "copy":
@@ -243,14 +256,12 @@ final class SettingsAboutController: ModalViewController {
         }
     }
 
-    @MainActor
     private func setCopied(_ copied: Bool) {
         guard let loomView else { return }
         loomView.runtime.set("copied", .bool(copied))
         loomView.updateNow()
     }
 
-    @MainActor
     private func copyInfo() {
         writePasteboard(info.copyText)
         setCopied(true)
@@ -264,9 +275,9 @@ final class SettingsAboutController: ModalViewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.4, execute: work)
     }
 
-    override func returnKeyAction() -> KeyHandlerResult {
+    override func returnKeyAction() -> Bool {
         close()
-        return .invoked
+        return true
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -296,6 +307,6 @@ final class SettingsAboutController: ModalViewController {
 enum SettingsAbout {
     static func show() {
         NSApp.activate(ignoringOtherApps: true)
-        showModal(with: SettingsAboutController(), for: SettingsWindow.present())
+        DictatorModals.show(SettingsAboutController(), in: SettingsWindow.present())
     }
 }
