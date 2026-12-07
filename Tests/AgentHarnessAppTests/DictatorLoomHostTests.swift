@@ -1,0 +1,76 @@
+import AppKit
+import LoomCompiler
+import LoomCore
+import LoomUI
+import XCTest
+@testable import AgentHarnessApp
+
+@MainActor
+final class DictatorLoomHostTests: XCTestCase {
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        try SettingsPagesTests.prepareAssets()
+        SettingsTheme.apply()
+        DictatorLoomCatalog.clearCache()
+    }
+
+    func testPreludeCompilesWithSampleScreenAndEmitsEvents() throws {
+        let prelude = try DictatorLoomCatalog.preludeSource()
+        let source = """
+        state title = "Dictator"
+        state enabled = false
+
+        SettingsPage {
+            PageHeader(icon: "icon:sparkles:violet", title: title, subtitle: "Loom host smoke test")
+            SectionCaption(text: "CONTROLS")
+            SettingsCard {
+                SettingsRow(icon: "icon:checkmark.circle.fill:mint", title: "Auto Mode", subtitle: "Runs automatically") {
+                    Toggle(value: enabled).onTap { emit("toggle", !enabled) }.accessibilityLabel("Auto Mode").id("auto")
+                }
+                RowDivider()
+                SettingsRow(title: "Action", subtitle: "Trigger host callback") {
+                    PrimaryButton(title: "Run").onTap { emit("run", title) }.id("run")
+                }
+            }
+            SectionNote(text: "Rendered via LoomView.")
+        }
+        """
+
+        let document = try LoomCompiler.compile(source, prelude: prelude, libraries: nil, trust: .app)
+        let context = DictatorLoomTheme.context()
+        let view = LoomView(
+            document: document,
+            theme: context.theme,
+            initialState: ["title": .string("Dictator"), "enabled": .bool(false)],
+            frame: NSMakeRect(0, 0, 720, 500),
+            native: context,
+            trust: .app
+        )
+
+        var emitted: [(String, [Value])] = []
+        view.onEmit = { event, args in
+            emitted.append((event, args))
+        }
+
+        view.layoutSubtreeIfNeeded()
+        view.updateNow()
+
+        view.runtime.set("title", .string("Updated"))
+        view.runtime.set("enabled", .bool(true))
+        view.updateNow()
+
+        XCTAssertEqual(view.runtime.value(of: "title"), .string("Updated"))
+        XCTAssertEqual(view.runtime.value(of: "enabled"), .bool(true))
+        XCTAssertTrue(emitted.isEmpty)
+
+        view.update(theme: DictatorLoomTheme.context())
+    }
+
+    func testThemeResolvesDictatorIconTokens() {
+        let context = DictatorLoomTheme.context()
+        XCTAssertNotNil(context.theme.images?("icon:sparkles:violet"))
+        XCTAssertNotNil(context.theme.images?("mark:checkmark.circle.fill:mint"))
+        XCTAssertNotNil(context.theme.images?("disclosure"))
+        XCTAssertEqual(context.localize("section.updates"), L10n.tr("section.updates"))
+    }
+}

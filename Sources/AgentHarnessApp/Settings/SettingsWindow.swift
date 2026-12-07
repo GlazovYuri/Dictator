@@ -1485,6 +1485,18 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private var stagedTake = 0
     private var lab: SetupRehearsal?
     private var switched: CFTimeInterval = 0
+    private var loomPageView: DictatorLoomPageView?
+
+    private func hostedView(for target: Section) -> NSView? {
+        if let page = DictatorLoomPages.makePage(for: target, controller: staged, invalidate: { [weak self] in
+            self?.scheduleReload()
+        }), let view = try? DictatorLoomPageView(page: page, frame: root.content.frame) {
+            loomPageView = view
+            return view
+        }
+        loomPageView = nil
+        return HostedPages.view(target)
+    }
 
     private var rehearsal: SetupRehearsal {
         if let lab {
@@ -1521,7 +1533,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         window.setFrameAutosaveName("Teleharness.main")
         root.layoutSubtreeIfNeeded()
         root.topBar.set(section.title, icon: SettingsTheme.icon(section.symbol, section.nsColor))
-        root.setHosted(HostedPages.view(section))
+        root.setHosted(hostedView(for: section))
         let changes: [AnyPublisher<Void, Never>] = [
             DictationSettingsStore.shared.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
             DictationController.shared.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
@@ -1681,10 +1693,14 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
             reload()
         }
         if let focus {
-            let overrides = ["memory.list": "tabs", "dictation.microphone": "device", "secrets.requests": "requestsCaption"]
-            let id = overrides[focus] ?? String(focus.split(separator: ".").last ?? "")
-            if entries.contains(where: { $0.stableId == AnyHashable(id) }) {
-                root.content.scroll(to: .center(id: AnyHashable(id), innerId: nil, animated: true, focus: TableScrollFocus(focus: true), inset: 0))
+            if let loomPageView {
+                loomPageView.reveal(focus)
+            } else {
+                let overrides = ["memory.list": "tabs", "dictation.microphone": "device", "secrets.requests": "requestsCaption"]
+                let id = overrides[focus] ?? String(focus.split(separator: ".").last ?? "")
+                if entries.contains(where: { $0.stableId == AnyHashable(id) }) {
+                    root.content.scroll(to: .center(id: AnyHashable(id), innerId: nil, animated: true, focus: TableScrollFocus(focus: true), inset: 0))
+                }
             }
             controller.focusTarget = nil
         }
@@ -1749,7 +1765,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         root.resetTopBar()
         SettingsDust.reset()
         root.topBar.set(target.title, icon: SettingsTheme.icon(target.symbol, target.nsColor))
-        root.setHosted(HostedPages.view(target))
+        root.setHosted(hostedView(for: target))
         reload(scrollToTop: true)
         root.layoutSubtreeIfNeeded()
         if !rapid {
@@ -1806,6 +1822,10 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         let stage = staged
         let (sidebar, page, message) = withObservationTracking {
             updateStatus()
+            if let loomPageView {
+                loomPageView.syncState()
+                return (sidebarItems(), [SettingsEntry](), stage.message)
+            }
             return (sidebarItems(), pageEntries(), stage.message)
         } onChange: { [weak self] in
             DispatchQueue.main.async {
@@ -1815,7 +1835,13 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         }
         sidebarEntries = SettingsWindow.apply(sidebar, previous: rebuild ? [] : sidebarEntries, to: root.sidebar, scrollToTop: false, rebuild: rebuild)
         root.updateSelection(animated: !rebuild)
-        present(page, scrollToTop: scrollToTop, rebuild: rebuild)
+        if let loomPageView {
+            if rebuild {
+                loomPageView.updateTheme()
+            }
+        } else {
+            present(page, scrollToTop: scrollToTop, rebuild: rebuild)
+        }
         playEffects()
         root.updateTopBar()
         hostComputer(section == .computer ? controller.computerTab : nil)
