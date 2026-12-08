@@ -1,6 +1,5 @@
 import XCTest
 import AppKit
-import TGUIKit
 @testable import AgentHarnessApp
 
 @MainActor
@@ -15,10 +14,10 @@ final class SymbolRasterTests: XCTestCase {
             let configuration = NSImage.SymbolConfiguration(pointSize: size, weight: .medium)
             let symbol = try XCTUnwrap(NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(configuration))
             let image = try XCTUnwrap(symbol.raster)
-            XCTAssertEqual(CGFloat(image.width), symbol.size.width * System.backingScale, accuracy: 1, name)
-            XCTAssertEqual(CGFloat(image.height), symbol.size.height * System.backingScale, accuracy: 1, name)
-            XCTAssertEqual(image.backingSize.width, symbol.size.width, accuracy: 0.5, name)
-            XCTAssertEqual(image.backingSize.height, symbol.size.height, accuracy: 0.5, name)
+            XCTAssertEqual(CGFloat(image.width), symbol.size.width * SettingsTheme.backingScale, accuracy: 1, name)
+            XCTAssertEqual(CGFloat(image.height), symbol.size.height * SettingsTheme.backingScale, accuracy: 1, name)
+            XCTAssertEqual(CGFloat(image.width) / SettingsTheme.backingScale, symbol.size.width, accuracy: 0.5, name)
+            XCTAssertEqual(CGFloat(image.height) / SettingsTheme.backingScale, symbol.size.height, accuracy: 0.5, name)
         }
     }
 
@@ -26,6 +25,6 @@ final class SymbolRasterTests: XCTestCase {
         let icon = try XCTUnwrap(SettingsTheme.mark("checkmark.circle.fill", .systemGreen))
         let configuration = NSImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
         let symbol = try XCTUnwrap(NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(configuration))
-        XCTAssertEqual(icon.backingSize.width, symbol.size.width, accuracy: 0.5)
+        XCTAssertEqual(CGFloat(icon.width) / SettingsTheme.backingScale, symbol.size.width, accuracy: 0.5)
     }
 }

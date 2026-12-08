@@ -1,7 +1,7 @@
 import AppKit
 import HarnessCore
+import LoomCore
 import XCTest
-import TGUIKit
 @testable import AgentHarnessApp
 
 @MainActor
@@ -50,37 +50,6 @@ final class SettingsPagesTests: XCTestCase {
         return [("first-run", firstRun), ("setting-up", paired), ("ready", ready), ("just-set-up", justSetUp), ("setup-failed", failed)]
     }()
 
-    private func pages(_ controller: HarnessController) -> [(String, (inout SettingsEntries) -> Void)] {
-        let home = HomePageState()
-        home.detects = false
-        var pages: [(String, (inout SettingsEntries) -> Void)] = [
-            ("home", { HomeSettingsPage.build(&$0, controller, home, { _, _ in }, {}) }),
-            ("telegram", { TelegramSettingsPage.build(&$0, controller, TelegramPageState(), TelegramActivityFeed(url: URL(fileURLWithPath: "/nonexistent/telegram-actions.log")), {}) }),
-            ("telegram-activity", {
-                let state = TelegramPageState()
-                state.activity = true
-                TelegramSettingsPage.build(&$0, controller, state, TelegramActivityFeed(url: URL(fileURLWithPath: "/nonexistent/telegram-actions.log")), {})
-            }),
-            ("mac", { MacSettingsPage.build(&$0, controller) }),
-            ("secrets", { SecretsSettingsPage.build(&$0, controller) }),
-            ("memory", { MemorySettingsPage.build(&$0, controller, MemoryPageState(), {}) }),
-            ("updates", { UpdatesSettingsPage.build(&$0, controller, {}) }),
-            ("model", { ModelSettingsPage.build(&$0, controller, ModelPageState(), {}) })
-        ]
-        for tab in PluginsPageState.Tab.allCases {
-            let state = PluginsPageState()
-            state.tab = tab
-            pages.append(("plugins-\(tab)", { PluginsSettingsPage.build(&$0, controller, state, { _ in }, {}) }))
-        }
-        for tab in ComputerTab.allCases {
-            pages.append(("computer-\(tab)", { entries in
-                controller.computerTab = tab
-                ComputerSettingsPage.build(&entries, controller, ComputerPageState(), anchor: { nil }, {})
-            }))
-        }
-        return pages
-    }
-
     override func setUpWithError() throws {
         try super.setUpWithError()
         try SettingsPagesTests.prepareAssets()
@@ -88,26 +57,7 @@ final class SettingsPagesTests: XCTestCase {
 
     static func prepareAssets() throws {
         _ = NSApplication.shared
-        let assets = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent("App/TGUIKit.xcassets")
-        let images = [
-            "Icon_SearchField": "search-icon.png",
-            "Icon_SearchClear": "ic_delete@1x.png",
-            "Icon_Quote": "ic_quote_10.png",
-            "Icon_Quote_Collapse": "collapse_16.png",
-            "Icon_Quote_Expand": "expand_16.png"
-        ]
-        for (asset, filename) in images {
-            let name = NSImage.Name(asset)
-            if NSImage(named: name) == nil {
-                let url = assets.appendingPathComponent("\(asset).imageset").appendingPathComponent(filename)
-                let image = try XCTUnwrap(NSImage(contentsOf: url), asset)
-                XCTAssertTrue(image.setName(name), asset)
-            }
-        }
+        SettingsTheme.apply()
     }
 
     override func tearDown() {
@@ -115,175 +65,64 @@ final class SettingsPagesTests: XCTestCase {
         super.tearDown()
     }
 
-    private static let pickerCopy = SettingsPickerController.Copy(searchPlaceholder: "Search models", emptyTitle: "No models found", emptySubtitle: "Try a different model or provider name.")
-
-    func testLaunchInstallsTheMenuPresenterSoSettingsMenusOpen() throws {
-        AppMenu.presenter = nil
-        AppDelegate.installPresentation()
-        let presenter = try XCTUnwrap(AppMenu.presenter, "without it Shortcut mode, Engine and the Home ⋯ button do nothing")
-        XCTAssertNil(presenter.activeMenu())
-        var chosen: String?
-        let menu = ContextMenu()
-        menu.addItem(ContextMenuItem("Hold", handler: { chosen = "hold" }))
-        menu.addItem(ContextMenuItem("Double-tap", handler: { chosen = "doubleTap" }))
-        menu.performActionForItem(at: 1)
-        XCTAssertEqual(chosen, "doubleTap", "a native menu runs the item's handler")
-        presenter.closeAll()
-    }
-
-    func testSettingsPickerFiltersByFullIDAndChoosesTheOnlyMatch() throws {
-        var chosen: [String] = []
-        let picker = SettingsPickerController(title: "Model", options: ["saved/model", "openai/gpt-5-mini", "anthropic/claude-sonnet-5.5", "openai/gpt-5-mini"].map { .init(id: $0, title: $0) }, selectedID: "saved/model", copy: Self.pickerCopy) {
-            chosen.append($0)
-        }
-        let view = try XCTUnwrap(picker.view as? SettingsPickerView)
-        XCTAssertTrue(view.emptyState.isHidden)
-        XCTAssertEqual(picker.results.map(\.id), ["saved/model", "openai/gpt-5-mini", "anthropic/claude-sonnet-5.5"])
-
-        picker.filter("  MINI OpenAI  ")
-        XCTAssertEqual(picker.results.map(\.id), ["openai/gpt-5-mini"])
-        _ = picker.returnKeyAction()
-        XCTAssertEqual(chosen, ["openai/gpt-5-mini"])
-
-        picker.filter("no matches")
-        XCTAssertTrue(picker.results.isEmpty)
-        XCTAssertFalse(view.emptyState.isHidden)
-        _ = picker.returnKeyAction()
-        XCTAssertEqual(chosen, ["openai/gpt-5-mini"])
-
-        picker.filter("")
-        XCTAssertTrue(view.emptyState.isHidden)
-        XCTAssertEqual(picker.results.count, 3)
-    }
-
-    func testSettingsPickerUsesTheStandardHeaderAndSearchFieldAndKeepsTheCurrentModelFirst() throws {
-        var chosen: [String] = []
-        let picker = SettingsPickerController(title: "Model", options: ([99] + Array(0..<99)).map { .init(id: "provider/model-\($0)", title: "provider/model-\($0)") }, selectedID: "provider/model-99", copy: Self.pickerCopy) {
-            chosen.append($0)
-        }
-        let view = try XCTUnwrap(picker.view as? SettingsPickerView)
-        let lastResult = try XCTUnwrap(view.results.item(stableId: "provider/model-98") as? SettingsRowItem)
-        XCTAssertGreaterThan(lastResult.title.layoutSize.width, 0, "Offscreen rows must be measured before the picker is presented")
-        view.setFrameSize(NSMakeSize(SettingsPickerController.width, SettingsPickerController.height(options: 100) + SettingsPickerController.headerHeight))
-        view.layoutSubtreeIfNeeded()
-        let search = view.search
-        let table = view.results
-        let searchItem = table.item(at: 0)
-        let searchRow = try XCTUnwrap(table.viewNecessary(at: 0, makeIfNecessary: true))
-        searchRow.layoutSubtreeIfNeeded()
-        let header = try XCTUnwrap(picker.modalHeader)
-        XCTAssertEqual(header.center?.title, "Model")
-        XCTAssertEqual(header.left?.isCloseButton, true)
-        XCTAssertNil(header.right)
-        XCTAssertTrue(picker.dynamicSize)
-        XCTAssertEqual(table.frame, view.bounds)
-        XCTAssertEqual(table.contentInsets.top, SettingsPickerController.headerHeight)
-        XCTAssertTrue(search.isDescendant(of: table))
-        XCTAssertEqual(search.frame.height, SettingsSearchField.height)
-        XCTAssertEqual(search.frame.minX, 20)
-        XCTAssertEqual(search.frame.width, view.bounds.width - 40)
-        XCTAssertGreaterThanOrEqual(searchItem.height, search.frame.maxY + 8)
-        XCTAssertEqual(table.getBackgroundColor(), presentation.colors.listBackground)
-        for index in 1..<(table.count - 1) {
-            XCTAssertEqual(table.item(at: index).height, SettingsPickerController.rowHeight)
-        }
-        XCTAssertEqual(table.item(at: table.count - 1).height, 20, "The gap under the last row matches the side inset")
-        XCTAssertEqual(picker.results.first?.id, "provider/model-99")
-        XCTAssertEqual(picker.results.count, 100)
-        picker.filter("model-99")
-        XCTAssertTrue(table.item(at: 0) === searchItem)
-        XCTAssertEqual(table.count, 3)
-        XCTAssertEqual(table.item(at: 1).height, SettingsPickerController.rowHeight)
-        XCTAssertEqual(table.getBackgroundColor(), presentation.colors.listBackground)
-        _ = picker.returnKeyAction()
-        XCTAssertTrue(chosen.isEmpty)
-    }
-
-    func testSettingsPickerGrowsWithItsOptionsUpToEightAndAHalfRows() {
-        let row = SettingsPickerController.rowHeight
-        XCTAssertEqual(SettingsPickerController.height(options: 1), SettingsPickerController.height(options: 3))
-        XCTAssertEqual(SettingsPickerController.height(options: 8) - SettingsPickerController.height(options: 3), row * 5)
-        XCTAssertEqual(SettingsPickerController.height(options: 9), SettingsPickerController.height(options: 500))
-        XCTAssertEqual(SettingsPickerController.height(options: 9) - SettingsPickerController.height(options: 8), row / 2 - 20)
-        XCTAssertEqual(SettingsTheme.inset(SettingsPickerController.width), 20)
-        XCTAssertEqual(SettingsTheme.inset(SettingsTheme.contentWidth + 400), 200)
-    }
-
-    func testSettingsPickerReusesRowsThatKeepTheirPositionStyle() throws {
-        let picker = SettingsPickerController(title: "Model", options: ["First", "Alpha One", "Alpha Two", "Alpha Three", "Last"].map { .init(id: $0, title: $0) }, selectedID: nil, copy: Self.pickerCopy) { _ in }
-        let table = try XCTUnwrap(picker.view as? SettingsPickerView).results
-        let inner = try XCTUnwrap(table.item(stableId: "Alpha Two") as? SettingsRowItem)
-        let oldFirst = try XCTUnwrap(table.item(stableId: "Alpha One") as? SettingsRowItem)
-        let oldLast = try XCTUnwrap(table.item(stableId: "Alpha Three") as? SettingsRowItem)
-
-        picker.filter("Alpha")
-        XCTAssertEqual(picker.results.map(\.id), ["Alpha One", "Alpha Two", "Alpha Three"])
-        XCTAssertTrue(table.item(at: 2) === inner)
-        XCTAssertFalse(table.item(at: 1) === oldFirst)
-        XCTAssertFalse(table.item(at: 3) === oldLast)
-        XCTAssertEqual((table.item(at: 1) as? SettingsRowItem)?.position, .first)
-        XCTAssertEqual((table.item(at: 3) as? SettingsRowItem)?.position, .last)
-
-        picker.filter("alpha ")
-        XCTAssertTrue(table.item(at: 2) === inner)
-    }
-
-    func testTheTabControlIsAsTallAsTheSearchFieldNotAsTheLargeTelegramOne() throws {
-        let table = TableView(frame: NSMakeRect(0, 0, 640, 300))
-        let item = SettingsTabsItem(NSMakeSize(640, 0), id: "tabs", titles: ["Saved · 0", "Learned · 0"], selected: 0, choose: { _ in })
-        _ = table.addItem(item: item)
-        let row = try XCTUnwrap(table.viewNecessary(at: 0, makeIfNecessary: true))
-        row.layoutSubtreeIfNeeded()
-        let segment = try XCTUnwrap(row.subviews.compactMap { $0 as? GlassSegmentView }.first)
-        XCTAssertEqual(segment.frame.height, SettingsSearchField.height)
-        XCTAssertLessThan(segment.frame.height, GlassSegmentView.height)
-        XCTAssertEqual(item.height, segment.frame.height + 16)
-        XCTAssertEqual(segment.frame.minX, SettingsTheme.inset(row.frame.width))
-        XCTAssertTrue(segment.itemFrames.allSatisfy { $0.height == segment.frame.height })
-    }
-
-    func testFastSettingsPickerCanRestoreFollowingTheMainModel() {
-        var chosen: [String] = []
-        let picker = SettingsPickerController(title: "Fast model", options: [.init(id: "", title: "Same as main model"), .init(id: "openai/gpt-5-mini", title: "openai/gpt-5-mini")], selectedID: "openai/gpt-5-mini", copy: Self.pickerCopy) {
-            chosen.append($0)
-        }
-        _ = picker.view
-        XCTAssertEqual(picker.results.first?.title, "Same as main model")
-        picker.filter("same main")
-        _ = picker.returnKeyAction()
-        XCTAssertEqual(chosen, [""])
-    }
-
-    func testSettingsPickerSupportsLanguageLabelsAndLocaleIDs() throws {
-        var selected: [String] = []
-        let copy = SettingsPickerController.Copy(searchPlaceholder: "Search languages", emptyTitle: "No languages found", emptySubtitle: "Try a language name or locale code.")
-        let picker = SettingsPickerController(title: "Language", options: [.init(id: "", title: "Automatic"), .init(id: "en-US", title: "English (United States)"), .init(id: "fr-CA", title: "Français (Canada)")], selectedID: "", copy: copy) {
-            selected.append($0)
-        }
-        let view = try XCTUnwrap(picker.view as? SettingsPickerView)
-        XCTAssertEqual(view.search.subviews.compactMap { $0 as? SearchView }.first?.accessibilityLabel(), "Search languages")
-        picker.filter("francais")
-        XCTAssertEqual(picker.results.map(\.id), ["fr-CA"])
-        picker.filter("en-US")
-        XCTAssertEqual(picker.results.map(\.title), ["English (United States)"])
-        _ = picker.returnKeyAction()
-        XCTAssertEqual(selected, ["en-US"])
-    }
-
-    func testEveryPageBuildsInEveryKeyStateWithUniqueRows() {
+    func testEveryLoomPageBuildsInEveryKeyState() throws {
+        let sections: [Section] = [
+            .overview, .dictation, .plugins, .model, .computer,
+            .telegram, .mac, .secrets, .memory, .updates, .setupLab
+        ]
         for open in [false, true] {
             SettingsSections.override = open
-            for (state, preview) in SettingsPagesTests.states {
+            for (stateName, preview) in SettingsPagesTests.states {
                 let controller = HarnessController.preview(preview)
-                for (name, build) in pages(controller) {
-                    var entries = SettingsEntries()
-                    build(&entries)
-                    let ids = entries.list.map(\.stableId)
-                    XCTAssertFalse(ids.isEmpty, "\(name) \(state) open \(open)")
-                    XCTAssertEqual(Set(ids).count, ids.count, "\(name) \(state) open \(open) has duplicate rows: \(Dictionary(grouping: ids, by: { $0 }).filter { $0.value.count > 1 }.keys)")
+                let rehearsal = SetupRehearsal()
+                for section in sections {
+                    let page = try XCTUnwrap(
+                        DictatorLoomPages.makePage(
+                            for: section,
+                            controller: controller,
+                            homeState: HomePageState(),
+                            pluginsState: PluginsPageState(),
+                            dictationState: DictationPageState(),
+                            memoryState: MemoryPageState(),
+                            modelState: ModelPageState(),
+                            telegramState: TelegramPageState(),
+                            telegramActivity: TelegramActivityFeed(url: URL(fileURLWithPath: "/nonexistent/telegram-actions.log")),
+                            computerState: ComputerPageState(),
+                            setupRehearsal: section == .setupLab ? rehearsal : nil,
+                            openSection: { _, _ in },
+                            invalidate: {}
+                        ),
+                        "\(section) \(stateName) open \(open)"
+                    )
+                    let state = page.makeState()
+                    XCTAssertFalse(state.isEmpty, "\(section) \(stateName) open \(open)")
+                    let document = try DictatorLoomCatalog.document(id: page.screenID)
+                    XCTAssertFalse(document.state.isEmpty, "\(page.screenID)")
                 }
             }
         }
+    }
+
+    func testPickerLoomPanelFiltersAndChooses() throws {
+        var chosen: [String] = []
+        let copy = PickerLoomPanel.Copy(
+            searchPlaceholder: "Search models",
+            emptyTitle: "No models found",
+            emptySubtitle: "Try a different model or provider name."
+        )
+        let panel = PickerLoomPanel(
+            title: "Model",
+            options: ["saved/model", "openai/gpt-5-mini", "anthropic/claude-sonnet-5.5", "openai/gpt-5-mini"].map { .init(id: $0, title: $0) },
+            selectedID: "saved/model",
+            copy: copy
+        ) { chosen.append($0) }
+        XCTAssertEqual(panel.results.map(\.id), ["saved/model", "openai/gpt-5-mini", "anthropic/claude-sonnet-5.5"])
+        panel.filter("  MINI OpenAI  ")
+        XCTAssertEqual(panel.results.map(\.id), ["openai/gpt-5-mini"])
+        XCTAssertTrue(panel.activateHighlighted())
+        XCTAssertEqual(chosen, ["openai/gpt-5-mini"])
+        XCTAssertEqual(SettingsTheme.inset(PickerLoomPanel.width), 20)
+        XCTAssertEqual(SettingsTheme.inset(SettingsTheme.contentWidth + 400), 200)
     }
 
     func testCalendarConnectionsBeforeStartingTheVMWithAndWithoutGoogleConfiguration() throws {
@@ -301,97 +140,75 @@ final class SettingsPagesTests: XCTestCase {
                 let state = PluginsPageState()
                 state.tab = tab
                 state.query = "Calendar"
-                var entries = SettingsEntries()
-                PluginsSettingsPage.build(&entries, controller, state, { _ in }, {})
-                let google = entries.list.filter { $0.stableId == AnyHashable("service.googlecalendar") }
-                XCTAssertEqual(google.count, configured ? 1 : 0)
-                let native = entries.list.filter { $0.stableId == AnyHashable("service.maccalendar") }
-                XCTAssertEqual(native.count, 1)
-                for entry in native + google {
-                    let row = try XCTUnwrap(entry.make(NSSize(width: 640, height: 500)) as? SettingsRowItem)
-                    XCTAssertNotNil(row.icon)
-                    guard case let .primary(label, enabled, _) = row.accessory else { return XCTFail("Expected Connect") }
-                    XCTAssertEqual(label, L10n.tr("homePage.connect"))
-                    XCTAssertTrue(enabled)
+                let page = PluginsLoomPage(controller: controller, state: state, openSection: { _ in }, invalidate: {})
+                let snapshot = page.makeState()
+                var ids: [String] = []
+                if case let .list(categories)? = snapshot["serviceCategories"] {
+                    for category in categories {
+                        if case let .record(catRec) = category, case let .list(rows)? = catRec.dictionary["items"] {
+                            for row in rows {
+                                if case let .record(rowRec) = row, case let .string(id)? = rowRec.dictionary["itemId"] {
+                                    ids.append(id)
+                                }
+                            }
+                        }
+                    }
                 }
+                if case let .list(rows)? = snapshot["appsMacApps"] {
+                    for row in rows {
+                        if case let .record(rowRec) = row, case let .string(id)? = rowRec.dictionary["itemId"] {
+                            ids.append(id)
+                        }
+                    }
+                }
+                XCTAssertEqual(ids.filter { $0 == "googlecalendar" }.count, configured ? 1 : 0)
+                XCTAssertEqual(ids.filter { $0 == "maccalendar" }.count, 1)
             }
         }
-    }
-
-    func testMacServerPasteReviewAndBlockedLegacyRow() throws {
-        let controller = HarnessController.preview(SettingsPagesTests.states[2].1)
-        let state = PluginsPageState()
-        state.adding = true
-        state.address = #"{"command":"sample","args":["--list"],"env":{"REGION":"west","LIMIT":"2"}}"#
-        state.secrets = "GITHUB_TOKEN"
-        func row(_ id: String) throws -> SettingsRowItem {
-            var entries = SettingsEntries()
-            PluginsSettingsPage.build(&entries, controller, state, { _ in }, {})
-            let entry = try XCTUnwrap(entries.list.first { $0.stableId == AnyHashable(id) })
-            return try XCTUnwrap(entry.make(NSSize(width: 640, height: 500)) as? SettingsRowItem)
-        }
-        let review = try row("customHint").title.attributedString.string
-        XCTAssertTrue(review.contains("sample --list"))
-        XCTAssertTrue(review.contains("LIMIT=2\nREGION=west"))
-        XCTAssertTrue(review.contains("GITHUB_TOKEN"))
-        state.adding = false
-        let legacy = MacMCPServer(id: "legacy", name: "Legacy", command: "sample", args: [], env: ["NODE_OPTIONS": "fixture"])
-        controller.mcpServers = [legacy]
-        let subtitle = try XCTUnwrap(row("app.legacy").subtitle?.attributedString.string)
-        XCTAssertTrue(subtitle.contains(try XCTUnwrap(legacy.environmentIssue).localizedMessage))
     }
 
     func testComputerCardsCollapseToTheirHeaderRow() {
         let controller = HarnessController.preview(SettingsPagesTests.states[2].1)
         controller.computerTab = .overview
-        let inside: [AnyHashable] = ["cpus", "storage", "consoleInput", "softwareInput"]
-        let headers: [AnyHashable] = ["console", "software"]
         SettingsSections.override = false
-        var entries = SettingsEntries()
-        ComputerSettingsPage.build(&entries, controller, ComputerPageState(), anchor: { nil }, {})
-        var ids = Set(entries.list.map(\.stableId))
-        XCTAssertTrue(ids.isDisjoint(with: inside), "\(ids.intersection(inside))")
-        XCTAssertTrue(ids.isSuperset(of: headers), "\(Set(headers).subtracting(ids))")
+        let collapsed = ComputerLoomPage(controller: controller, state: ComputerPageState(), invalidate: {}).makeState()
+        XCTAssertEqual(collapsed["vmOpen"], .bool(false))
+        XCTAssertEqual(collapsed["consoleOpen"], .bool(false))
+        XCTAssertEqual(collapsed["softwareOpen"], .bool(false))
         SettingsSections.override = true
-        entries = SettingsEntries()
-        ComputerSettingsPage.build(&entries, controller, ComputerPageState(), anchor: { nil }, {})
-        ids = Set(entries.list.map(\.stableId))
-        XCTAssertTrue(ids.isSuperset(of: inside + headers), "\(Set(inside + headers).subtracting(ids))")
+        let expanded = ComputerLoomPage(controller: controller, state: ComputerPageState(), invalidate: {}).makeState()
+        XCTAssertEqual(expanded["vmOpen"], .bool(true))
+        XCTAssertEqual(expanded["consoleOpen"], .bool(true))
+        XCTAssertEqual(expanded["softwareOpen"], .bool(true))
     }
 
     func testHomeFollowsSetup() {
         let firstRun = HarnessController.preview(SettingsPagesTests.states[0].1)
-        var entries = SettingsEntries()
-        HomeSettingsPage.build(&entries, firstRun, HomePageState(), { _, _ in }, {})
-        let ids = Set(entries.list.map(\.stableId))
-        XCTAssertTrue(ids.contains("journey"), "\(ids)")
-        XCTAssertFalse(ids.contains("statTelegram"))
-        XCTAssertFalse(ids.contains("menuBarOnly") || ids.contains("openAtLogin") || ids.contains("presenceCaption"))
+        let firstState = HomeLoomPage(controller: firstRun, state: HomePageState(), openSection: { _, _ in }, invalidate: {}).makeState()
+        XCTAssertEqual(firstState["showJourney"], .bool(true))
+        XCTAssertEqual(firstState["showStats"], .bool(false))
+        XCTAssertEqual(firstState["showPresence"], .bool(false))
+
         let ready = HarnessController.preview(SettingsPagesTests.states[2].1)
-        entries = SettingsEntries()
         let state = HomePageState()
         state.detects = false
-        HomeSettingsPage.build(&entries, ready, state, { _, _ in }, {})
-        let readyIds = Set(entries.list.map(\.stableId))
-        XCTAssertTrue(readyIds.contains("statTelegram") && readyIds.contains("statSecrets"))
-        XCTAssertTrue(readyIds.contains("menuBarOnly") && readyIds.contains("openAtLogin") && readyIds.contains("presenceCaption"))
-        XCTAssertFalse(readyIds.contains("journey"))
+        let readyState = HomeLoomPage(controller: ready, state: state, openSection: { _, _ in }, invalidate: {}).makeState()
+        XCTAssertEqual(readyState["showStats"], .bool(true))
+        XCTAssertEqual(readyState["showPresence"], .bool(true))
+        XCTAssertEqual(readyState["showJourney"], .bool(false))
     }
 
     func testUpdatesHaveTheirOwnPage() {
         let controller = HarnessController.preview(SettingsPagesTests.states[2].1)
         SettingsSections.override = true
-        var entries = SettingsEntries()
-        UpdatesSettingsPage.build(&entries, controller, {})
-        var ids = Set(entries.list.map(\.stableId))
-        let rows: [AnyHashable] = ["agent", "agentAuto", "app", "appAuto"]
-        XCTAssertTrue(ids.isSuperset(of: rows), "\(Set(rows).subtracting(ids))")
+        let openState = UpdatesLoomPage(controller: controller, invalidate: {}).makeState()
+        XCTAssertEqual(openState["agentOpen"], .bool(true))
+        XCTAssertEqual(openState["appOpen"], .bool(true))
+
         SettingsSections.override = false
-        entries = SettingsEntries()
-        UpdatesSettingsPage.build(&entries, controller, {})
-        ids = Set(entries.list.map(\.stableId))
-        XCTAssertTrue(ids.isSuperset(of: ["agent", "app"]))
-        XCTAssertTrue(ids.isDisjoint(with: ["agentAuto", "appAuto"]), "the Agent and Dictator cards collapse to their header row")
+        let closedState = UpdatesLoomPage(controller: controller, invalidate: {}).makeState()
+        XCTAssertEqual(closedState["agentOpen"], .bool(false))
+        XCTAssertEqual(closedState["appOpen"], .bool(false))
         XCTAssertEqual(Section.groups.first { $0.1.contains(.updates) }?.0, "Other")
         XCTAssertNotNil(SettingsSearch.entries.first { $0.section == .updates })
     }

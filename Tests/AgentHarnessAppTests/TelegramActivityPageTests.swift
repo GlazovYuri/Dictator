@@ -1,7 +1,7 @@
 import AppKit
 import HarnessCore
+import LoomCore
 import XCTest
-import TGUIKit
 @testable import AgentHarnessApp
 
 @MainActor
@@ -44,32 +44,53 @@ final class TelegramActivityPageTests: XCTestCase {
         return feed
     }
 
+    private func activityEntries(from state: [String: Value]) -> [String] {
+        guard case let .list(days)? = state["activityDays"] else { return [] }
+        var ids: [String] = []
+        for day in days {
+            guard case let .record(dayRecord) = day,
+                  case let .list(entries)? = dayRecord.dictionary["items"] else { continue }
+            for entry in entries {
+                if case let .record(record) = entry, case let .string(id)? = record.dictionary["id"] {
+                    ids.append(id)
+                }
+            }
+        }
+        return ids
+    }
+
     func testTheTabShowsTheNewestFirstAndOffersTheRest() throws {
         let feed = try feed(75)
         let state = TelegramPageState()
-        var entries = SettingsEntries()
-        TelegramActivityPage.build(&entries, agents: [:], feed, state, {})
-        let ids = entries.list.map { "\($0.stableId)" }
-        XCTAssertEqual(ids.first, "activityLog")
-        XCTAssertEqual(ids.filter { $0.hasPrefix("entry.") }.count, TelegramActivityPage.pageSize)
+        state.activity = true
+        let controller = HarnessController.preview(SettingsPagesTests.states[2].1)
+        let page = TelegramLoomPage(controller: controller, state: state, activity: feed, invalidate: {})
+        let initial = page.makeState()
+        let ids = activityEntries(from: initial)
+        XCTAssertEqual(ids.count, TelegramActivityPage.pageSize)
         XCTAssertTrue(ids.contains("entry.74"))
         XCTAssertFalse(ids.contains("entry.0"))
-        XCTAssertTrue(ids.contains("activityMore"))
+        XCTAssertEqual(initial["activityMoreCount"], .int(15))
         XCTAssertEqual(Set(ids).count, ids.count)
+
         state.showAll = true
-        var all = SettingsEntries()
-        TelegramActivityPage.build(&all, agents: [:], feed, state, {})
-        let allIds = all.list.map { "\($0.stableId)" }
-        XCTAssertEqual(allIds.filter { $0.hasPrefix("entry.") }.count, 75)
+        let all = page.makeState()
+        let allIds = activityEntries(from: all)
+        XCTAssertEqual(allIds.count, 75)
         XCTAssertTrue(allIds.contains("entry.0"))
-        XCTAssertFalse(allIds.contains("activityMore"))
+        XCTAssertEqual(all["activityMoreCount"], .int(0))
     }
 
     func testAnEmptyLogShowsOnlyTheSummary() throws {
         let feed = TelegramActivityFeed(url: URL(fileURLWithPath: "/nonexistent/telegram-actions.log"))
-        var entries = SettingsEntries()
-        TelegramActivityPage.build(&entries, agents: [:], feed, TelegramPageState(), {})
-        XCTAssertEqual(entries.list.map { "\($0.stableId)" }, ["activityLog", "activityNote"])
+        let state = TelegramPageState()
+        state.activity = true
+        let controller = HarnessController.preview(SettingsPagesTests.states[2].1)
+        let page = TelegramLoomPage(controller: controller, state: state, activity: feed, invalidate: {})
+        let snapshot = page.makeState()
+        XCTAssertEqual(snapshot["activityTotal"], .int(0))
+        XCTAssertTrue(activityEntries(from: snapshot).isEmpty)
+        XCTAssertEqual(snapshot["activityMoreCount"], .int(0))
     }
 
     func testTheFeedOnlyWatchesWhileAsked() {

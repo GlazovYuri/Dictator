@@ -1,0 +1,69 @@
+state macEnabled = true
+state trusted = false
+state accessibilitySubtitle = ""
+state turnOnTitle = ""
+state hasCursorServer = false
+state cursorEnabled = true
+state ruleTitles = []
+state scripts = []
+state remembered = []
+state forgetTitle = ""
+
+SettingsPage {
+    PageHeader(icon: "icon:macwindow:gray", title: "Mac", subtitle: l10n("permissionPages.safe.fixed.applescripts.the.agent.may.run.on"))
+
+    SettingsCard {
+        SettingsRow(icon: "icon:applescript.fill:gray", title: l10n("permissionPages.let.the.agent.run.approved.mac.scripts"), subtitle: l10n("permissionPages.only.the.fixed.scripts.below.with.your.rules")) {
+            Toggle(value: macEnabled).onChange { emit("setMacEnabled", newValue) }.accessibilityLabel(l10n("permissionPages.let.the.agent.run.approved.mac.scripts")).id("mac-enabled")
+        }
+    }
+    SectionNote(text: l10n("permissionPages.only.these.scripts.exist.the.agent.fills.in"))
+
+    SectionCaption(text: l10n("permissionPages.apps"))
+    SettingsCard {
+        SettingsRow(icon: trusted ? "icon:macwindow.on.rectangle:mint" : "icon:macwindow.on.rectangle:amber", title: l10n("permissionPages.see.and.use.apps"), subtitle: accessibilitySubtitle) {
+            if trusted {
+                Image("mark:checkmark.circle.fill:mint").frame(width: 18, height: 18)
+            } else {
+                SecondaryButton(title: turnOnTitle).onTap { emit("openAccessibility") }.accessibilityLabel(turnOnTitle).id("open-accessibility")
+            }
+        }
+        if hasCursorServer {
+            RowDivider(inset: 52)
+            SettingsRow(icon: "icon:cursorarrow.motionlines:accent", title: l10n("permissionPages.show.the.agent.s.cursor"), subtitle: l10n("permissionPages.a.small.blue.cursor.shows.where.the.agent")) {
+                Toggle(value: cursorEnabled).onChange { emit("setCursorEnabled", newValue) }.accessibilityLabel(l10n("permissionPages.show.the.agent.s.cursor")).id("cursor-enabled")
+            }
+        }
+    }
+
+    SectionCaption(text: l10n("permissionPages.scripts"))
+    SettingsCard {
+        for item, i in slice(scripts, 0, 100) key item.id {
+            VStack(spacing: 0, alignment: .leading) {
+                if i > 0 {
+                    RowDivider()
+                }
+                SettingsRow(title: item.title, subtitle: item.subtitle) {
+                    Segments(titles: ruleTitles, selected: item.selected, compact: true).onChange { emit("setScriptRule", item.id, newValue) }.accessibilityLabel(item.title).id("script-\(item.id)")
+                }
+            }.fillWidth()
+        }
+    }
+
+    if count(remembered) > 0 {
+        SectionCaption(text: l10n("permissionPages.remembered.answers"))
+        SettingsCard {
+            for item, i in slice(remembered, 0, 100) key item.id {
+                VStack(spacing: 0, alignment: .leading) {
+                    if i > 0 {
+                        RowDivider(inset: 52)
+                    }
+                    SettingsRow(icon: item.icon, title: item.title, subtitle: item.subtitle) {
+                        SecondaryButton(title: forgetTitle).onTap { emit("forgetRemembered", item.id) }.accessibilityLabel("\(forgetTitle) \(item.title)").id("forget-\(item.id)")
+                    }
+                }.fillWidth()
+            }
+        }
+        SectionNote(text: l10n("permissionPages.remembered.answers.note"))
+    }
+}

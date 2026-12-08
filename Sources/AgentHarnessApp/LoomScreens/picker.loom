@@ -1,0 +1,189 @@
+state title = ""
+state query = ""
+state searchPlaceholder = ""
+state emptyTitle = ""
+state emptySubtitle = ""
+state closeLabel = ""
+state options = []
+state selectedID = ""
+state highlightedIndex = -1
+state hoveredIndex = -1
+state hasBottomInset = true
+
+func onRowHover(idx, isHovering) {
+    if isHovering {
+        hoveredIndex = idx
+    } else if hoveredIndex == idx {
+        hoveredIndex = -1
+    }
+}
+
+func clearQuery() {
+    query = ""
+    emit("search", "")
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    let activeCloseLabel = closeLabel != "" ? closeLabel : l10n("settingsAbout.close")
+
+    HStack(spacing: 8, alignment: .center) {
+        Button {
+            ZStack(alignment: .center) {
+                Image("xmark").color(.secondary).frame(width: 11, height: 11)
+            }
+            .frame(width: 28, height: 28)
+        }
+        .frame(width: 28, height: 28)
+        .background(.surface)
+        .cornerRadius(14)
+        .onTap { emit("close") }
+        .accessibilityLabel(activeCloseLabel)
+        .id("picker-close")
+
+        Text(title)
+            .font(size: 15, weight: .semibold)
+            .color(.text)
+            .lineLimit(1)
+            .textAlign(.center)
+            .grow(1)
+            .fillWidth()
+            .id("picker-title")
+
+        Spacer().frame(width: 28, height: 1)
+    }
+    .padding(h: 16)
+    .frame(height: 56)
+    .fillWidth()
+
+    HStack(spacing: 6, alignment: .center) {
+        Image("magnifyingglass").color(.secondary).frame(width: 13, height: 13)
+        TextField(searchPlaceholder, text: $query)
+            .fillWidth()
+            .onChange { emit("search", newValue) }
+            .onTap { emit("submit") }
+            .accessibilityLabel(searchPlaceholder)
+            .id("picker-search")
+        if query != "" {
+            Button {
+                ZStack(alignment: .center) {
+                    Image("xmark.circle.fill").color(.secondary).frame(width: 13, height: 13)
+                }
+                .frame(width: 20, height: 20)
+            }
+            .frame(width: 20, height: 20)
+            .onTap { clearQuery() }
+            .accessibilityLabel(activeCloseLabel)
+            .id("picker-clear")
+        }
+    }
+    .padding(h: 10)
+    .frame(height: 30)
+    .fillWidth()
+    .background(.surface)
+    .cornerRadius(8)
+    .padding(top: 2, bottom: 12, leading: 20, trailing: 20)
+
+    if count(options) == 0 {
+        VStack(spacing: 0, alignment: .center) {
+            Spacer()
+            VStack(spacing: 3, alignment: .center) {
+                Image("magnifyingglass").color(.gray).frame(width: 26, height: 26)
+                Spacer().frame(height: 7)
+                Text(emptyTitle)
+                    .font(size: 14, weight: .medium)
+                    .color(.text)
+                    .textAlign(.center)
+                    .id("picker-empty-title")
+                Text(emptySubtitle)
+                    .font(size: 12.5)
+                    .color(.secondary)
+                    .textAlign(.center)
+                    .id("picker-empty-subtitle")
+            }
+            .padding(h: 24)
+            .fillWidth()
+            Spacer()
+        }
+        .fillWidth()
+        .grow(1)
+        .id("picker-empty")
+    } else {
+        VStack(spacing: 0, alignment: .leading) {
+            ScrollView {
+                List(spacing: 0) {
+                    for item, i in options key item.key {
+                        VStack(spacing: 0, alignment: .leading) {
+                            if i > 0 {
+                                RowDivider(inset: 14)
+                            }
+                            Button {
+                                ZStack(alignment: .leading) {
+                                    if highlightedIndex == i || hoveredIndex == i {
+                                        Rect()
+                                            .fill(.text)
+                                            .opacity(0.08)
+                                            .fillWidth()
+                                            .fillHeight()
+                                    }
+                                    HStack(spacing: 10, alignment: .center) {
+                                        VStack(spacing: 2, alignment: .leading) {
+                                            Text(item.title)
+                                                .font(.body)
+                                                .color(.text)
+                                                .lineLimit(1)
+                                            if item.subtitle != "" {
+                                                Text(item.subtitle)
+                                                    .font(.callout)
+                                                    .color(.secondary)
+                                                    .lineLimit(1)
+                                            }
+                                        }
+                                        .grow(1)
+                                        .fillWidth()
+                                        if item.badge != "" {
+                                            Text(item.badge)
+                                                .font(.callout)
+                                                .color(.secondary)
+                                                .lineLimit(1)
+                                                .padding(h: 7, v: 2)
+                                                .background(.surface)
+                                                .cornerRadius(6)
+                                        }
+                                        if item.selected {
+                                            Image("mark:checkmark:accent")
+                                                .frame(width: 14, height: 14)
+                                                .id("picker-selected-\(item.key)")
+                                        }
+                                    }
+                                    .padding(h: 14, v: 8)
+                                    .fillWidth()
+                                }
+                                .frame(minHeight: 44)
+                                .fillWidth()
+                            }
+                            .frame(minHeight: 44)
+                            .fillWidth()
+                            .onTap { emit("select", item.id) }
+                            .onHover { onRowHover(i, hovering) }
+                            .accessibilityLabel(item.title)
+                            .id("picker-option-\(item.key)")
+                        }
+                        .fillWidth()
+                    }
+                }
+            }
+            .fillWidth()
+            .grow(1)
+            .background(.card)
+            .cornerRadius(10)
+            .clip()
+            .id("picker-list")
+        }
+        .padding(top: 0, bottom: hasBottomInset ? 20 : 0, leading: 20, trailing: 20)
+        .fillWidth()
+        .grow(1)
+    }
+}
+.fillWidth()
+.fillHeight()
+.background(.groupedBackground)

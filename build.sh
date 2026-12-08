@@ -149,7 +149,7 @@ if [ -n "$COMMIT" ] && [ -n "$(git status --porcelain --untracked-files=no 2>/de
   COMMIT="$COMMIT+"
 fi
 /usr/libexec/PlistBuddy -c "Add :DictatorCommit string ${COMMIT:-unknown}" -c "Add :DictatorBuilt string $(date -u +%Y-%m-%dT%H:%M:%SZ)" -c "Add :DictatorConfiguration string $CONFIG" "$STAGED/Contents/Info.plist"
-xcrun actool "$PWD/App/Teleharness.icon" "$PWD/App/TGUIKit.xcassets" \
+xcrun actool "$PWD/App/Teleharness.icon" \
   --compile "$PWD/$STAGED/Contents/Resources" \
   --platform macosx \
   --target-device mac \

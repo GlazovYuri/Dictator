@@ -1,0 +1,1080 @@
+state tabTitles = []
+state tabIndex = 1
+state query = ""
+state servicesFilterTitle = ""
+state showsRebuildVM = false
+state canRebuildVM = false
+state emptyText = ""
+state ruleTitles = []
+
+state forYouChips = []
+state forYouProfiles = []
+
+state addingCustom = false
+state customAddress = ""
+state customHintIcon = ""
+state customHintText = ""
+state customName = ""
+state customNamePlaceholder = ""
+state customIsLocal = false
+state customSecrets = ""
+state canConnectCustom = false
+
+state appsMacApps = []
+
+state showsClaudeCode = true
+state claudeSubtitle = ""
+state claudeMode = "spinner"
+state claudeReady = false
+state claudeEnabled = false
+state claudeAskEachTask = true
+state claudeAllowShell = false
+state claudeModelTitle = ""
+state claudeFolders = []
+state claudeJobs = []
+
+state connectedApps = []
+state onlinePresets = []
+state localPresets = []
+state showAllAppsTitle = ""
+
+state serviceCategories = []
+state activeSecretKey = ""
+state secretDraft = ""
+
+state phoneKeyDraft = ""
+state phoneKeyPlaceholder = ""
+state phoneFromDraft = ""
+state phoneTestNumber = ""
+
+state addOns = []
+state showsLog = false
+
+func isActiveSecret(secretKey, activeKey) = activeKey == secretKey
+
+func submitSecret(secretName) {
+    if secretDraft != "" {
+        let value = secretDraft
+        secretDraft = ""
+        emit("saveServiceSecret", secretName, value)
+    }
+}
+
+func submitPhoneKey(busy) {
+    if !busy && phoneKeyDraft != "" {
+        let key = phoneKeyDraft
+        phoneKeyDraft = ""
+        emit("connectPhone", key)
+    }
+}
+
+func submitPhoneFrom() {
+    emit("savePhoneFrom", phoneFromDraft)
+}
+
+func submitPhoneTest(busy) {
+    if !busy && phoneTestNumber != "" {
+        emit("testPhoneCall", phoneTestNumber)
+    }
+}
+
+component MenuButton(title) {
+    Button {
+        HStack(spacing: 6, alignment: .center) {
+            Text(title).font(.subheadline).color(.text)
+            Image("disclosure").frame(width: 10, height: 10)
+        }.padding(top: 5, bottom: 5, leading: 14, trailing: 12)
+    }.frame(minHeight: 26).background(.surface).cornerRadius(13)
+}
+
+component MoreButton(size = 28) {
+    Button {
+        ZStack(alignment: .center) {
+            Image("ellipsis").color(.accent).frame(width: 14, height: 14)
+        }.frame(width: size, height: size)
+    }.frame(width: size, height: size).background(.surface).cornerRadius(size / 2)
+}
+
+component BoldSettingsRow(icon = "", title = "", subtitle = "", indented = false) {
+    HStack(spacing: 12, alignment: .center) {
+        if icon != "" {
+            RowIcon(image: icon)
+        } else if indented {
+            Spacer().frame(width: 26, height: 1)
+        }
+        VStack(spacing: 2, alignment: .leading) {
+            if title != "" {
+                Text(title).font(size: 13, weight: .semibold).color(.text)
+            }
+            if subtitle != "" {
+                Text(subtitle).font(.callout).color(.secondary)
+            }
+        }
+        Spacer()
+        content
+    }.padding(h: rowPadH, v: rowPadV).fillWidth()
+}
+
+component SingleLineSettingsRow(icon = "", title = "", subtitle = "", indented = false) {
+    HStack(spacing: 12, alignment: .center) {
+        if icon != "" {
+            RowIcon(image: icon)
+        } else if indented {
+            Spacer().frame(width: 26, height: 1)
+        }
+        VStack(spacing: 2, alignment: .leading) {
+            if title != "" {
+                Text(title).font(.body).color(.text).lineLimit(1)
+            }
+            if subtitle != "" {
+                Text(subtitle).font(.callout).color(.secondary)
+            }
+        }
+        Spacer()
+        content
+    }.padding(h: rowPadH, v: rowPadV).fillWidth()
+}
+
+component MacAppAccessory(item) {
+    if item.actionMode == "spinner" {
+        Spinner().id("macapp-spinner-\(item.itemId)")
+    } else if item.actionMode == "disconnect" {
+        DestructiveButton(title: l10n("homePage.disconnect"))
+            .onTap { emit("macAppAction", item.itemId, "disconnect") }
+            .accessibilityLabel("\(l10n("homePage.disconnect")) \(item.title)")
+            .id("macapp-disconnect-\(item.itemId)")
+    } else if item.actionMode == "privacy" {
+        SecondaryButton(title: item.privacyTitle)
+            .onTap { emit("macAppAction", item.itemId, "privacy") }
+            .accessibilityLabel("\(item.privacyTitle) \(item.title)")
+            .id("macapp-privacy-\(item.itemId)")
+    } else if item.actionMode == "googleConnectedWithPicker" {
+        HStack(spacing: 8, alignment: .center) {
+            MenuButton(title: item.pickerTitle)
+                .onTap { emit("macAppAction", item.itemId, "openCalendarPicker") }
+                .accessibilityLabel(item.title)
+                .accessibilityValue(item.pickerTitle)
+                .id("macapp-picker-\(item.itemId)")
+            DestructiveButton(title: l10n("homePage.disconnect"))
+                .onTap { emit("macAppAction", item.itemId, "disconnect") }
+                .accessibilityLabel("\(l10n("homePage.disconnect")) \(item.title)")
+                .id("macapp-disconnect-\(item.itemId)")
+        }
+    } else if item.actionMode == "googleSigningIn" {
+        HStack(spacing: 8, alignment: .center) {
+            Spinner().id("macapp-spinner-\(item.itemId)")
+            SecondaryButton(title: l10n("hUDLabView.cancel"))
+                .onTap { emit("macAppAction", item.itemId, "cancel") }
+                .accessibilityLabel(l10n("hUDLabView.cancel"))
+                .id("macapp-cancel-\(item.itemId)")
+        }
+    } else {
+        PrimaryButton(title: l10n("homePage.connect"))
+            .onTap { emit("macAppAction", item.itemId, "connect") }
+            .accessibilityLabel("\(l10n("homePage.connect")) \(item.title)")
+            .id("macapp-connect-\(item.itemId)")
+    }
+}
+
+component PresetAppRow(server, prefix) {
+    SettingsRow(icon: server.icon, title: server.title, subtitle: server.subtitle) {
+        if server.mode == "signingIn" {
+            HStack(spacing: 8, alignment: .center) {
+                Spinner().id("\(prefix)-spinner-\(server.id)")
+                Text(l10n("pluginsPage.finish.in.your.browser")).font(.callout).color(.secondary)
+                SecondaryButton(title: l10n("hUDLabView.cancel"))
+                    .onTap { emit("cancelAppSignIn", server.id) }
+                    .accessibilityLabel("\(l10n("hUDLabView.cancel")) \(server.title)")
+                    .id("\(prefix)-cancel-\(server.id)")
+            }
+        } else if server.mode == "busy" {
+            HStack(spacing: 8, alignment: .center) {
+                Spinner().id("\(prefix)-spinner-\(server.id)")
+                Text(l10n("pluginsPage.connecting")).font(.callout).color(.secondary)
+            }
+        } else {
+            PrimaryButton(title: l10n("homePage.connect"))
+                .onTap { emit("connectApp", server.id) }
+                .accessibilityLabel("\(l10n("homePage.connect")) \(server.title)")
+                .id("\(prefix)-connect-\(server.id)")
+        }
+    }.id("\(prefix)-\(server.id)")
+}
+
+component PhoneConcurrentStepper(item) {
+    HStack(spacing: 0, alignment: .center) {
+        Button {
+            ZStack(alignment: .center) {
+                Text("−").font(.subheadline).color(.text)
+            }.frame(width: 30, height: 26)
+        }.frame(width: 30, height: 26).opacity(item.phoneCanDecreaseConcurrent ? 1 : 0.35).disabled(!item.phoneCanDecreaseConcurrent)
+            .onTap { emit("stepPhoneConcurrent", -1) }
+            .accessibilityLabel("\(l10n("settingsRows.decrease")) \(l10n("pluginsPage.at.once"))")
+            .id("phone-concurrent-decrease")
+        Text(item.phoneConcurrentText).font(.subheadline).color(.text).monospaced("digits").textAlign(.center).frame(width: 40)
+            .id("phone-concurrent-value")
+        Button {
+            ZStack(alignment: .center) {
+                Text("+").font(.subheadline).color(.text)
+            }.frame(width: 30, height: 26)
+        }.frame(width: 30, height: 26).opacity(item.phoneCanIncreaseConcurrent ? 1 : 0.35).disabled(!item.phoneCanIncreaseConcurrent)
+            .onTap { emit("stepPhoneConcurrent", 1) }
+            .accessibilityLabel("\(l10n("settingsRows.increase")) \(l10n("pluginsPage.at.once"))")
+            .id("phone-concurrent-increase")
+    }.frame(width: 100, height: 26).background(.surface).cornerRadius(13)
+}
+
+SettingsPage {
+    let cancelTitle = l10n("hUDLabView.cancel")
+    let saveTitle = l10n("hUDLabView.save")
+    let removeTitle = l10n("modelPage.remove")
+    let connectTitle = l10n("homePage.connect")
+    let disconnectTitle = l10n("homePage.disconnect")
+    let installTitle = l10n("computerPage.install")
+    let signInTitle = l10n("homePage.sign.in")
+    let expandedLabel = l10n("settingsRows.expanded")
+    let collapsedLabel = l10n("settingsRows.collapsed")
+
+    PageHeader(
+        icon: "icon:puzzlepiece.extension.fill:violet",
+        title: l10n("homePage.plugins"),
+        subtitle: l10n("pluginsPage.give.the.agent.new.abilities.you.can.also")
+    )
+
+    HStack(spacing: 0, alignment: .center) {
+        Segments(titles: tabTitles, selected: tabIndex, compact: true)
+            .onChange { emit("selectTab", newValue) }
+            .accessibilityLabel(l10n("homePage.plugins"))
+            .id("plugins-tabs")
+        Spacer()
+    }.fillWidth()
+
+    SectionGap(height: 10)
+    SettingsCard {
+        HStack(spacing: 8, alignment: .center) {
+            Image("magnifyingglass").color(.secondary).frame(width: 13, height: 13)
+            TextField(l10n("pluginsPage.search.apps.services.and.add.ons"), text: $query)
+                .fillWidth()
+                .onChange { emit("setQuery", newValue) }
+                .accessibilityLabel(l10n("pluginsPage.search.apps.services.and.add.ons"))
+                .id("plugins-search")
+            if query != "" {
+                Button {
+                    ZStack(alignment: .center) {
+                        Image("xmark.circle.fill").color(.secondary).frame(width: 14, height: 14)
+                    }.frame(width: 22, height: 22)
+                }.frame(width: 22, height: 22)
+                    .onTap { query = ""; emit("clearQuery") }
+                    .accessibilityLabel(l10n("computerPage.clear"))
+                    .id("plugins-search-clear")
+            }
+            if tabIndex == 2 {
+                MenuButton(title: servicesFilterTitle)
+                    .onTap { emit("openServicesFilterMenu") }
+                    .accessibilityLabel(servicesFilterTitle)
+                    .id("plugins-services-filter")
+            }
+        }.padding(h: rowPadH, v: 8).fillWidth()
+    }
+
+    if showsRebuildVM {
+        SectionGap(height: 8)
+        SettingsCard {
+            SettingsRow(
+                icon: "icon:arrow.triangle.2.circlepath:amber",
+                title: l10n("pluginsPage.this.vm.was.set.up.before.plugins.existed")
+            ) {
+                SecondaryButton(title: l10n("computerPage.rebuild.vm"), enabled: canRebuildVM)
+                    .onTap { emit("rebuildVM") }
+                    .accessibilityLabel(l10n("computerPage.rebuild.vm"))
+                    .id("plugins-rebuild-vm")
+            }.id("plugins-rebuild-row")
+        }
+    }
+
+    if tabIndex == 0 {
+        SectionNote(text: l10n("pluginsPage.pick.what.you.do.to.put.it.first")).id("plugins-foryou-note")
+        SettingsCard {
+            Wrap(spacing: 6) {
+                for chip in slice(forYouChips, 0, 20) key chip.id {
+                    Button {
+                        HStack(spacing: 6, alignment: .center) {
+                            Image(chip.selected ? "checkmark" : chip.symbol).color(chip.selected ? .accentText : .text).frame(width: 12, height: 12)
+                            Text(chip.title).font(.callout).color(chip.selected ? .accentText : .text).lineLimit(1)
+                        }.padding(h: 10, v: 5)
+                    }.background(chip.selected ? .accent : .surface).cornerRadius(13)
+                        .onTap { emit("toggleProfile", chip.id) }
+                        .accessibilityLabel(chip.title)
+                        .id("profile-chip-\(chip.id)")
+                }
+            }.padding(h: rowPadH, v: rowPadV).fillWidth()
+        }
+
+        for profile in slice(forYouProfiles, 0, 20) key profile.id {
+            VStack(spacing: 0, alignment: .leading) {
+                SectionCaption(text: profile.title).id("profile-caption-\(profile.id)")
+                SettingsCard {
+                    for item, i in slice(profile.items, 0, 50) key item.id {
+                        VStack(spacing: 0, alignment: .leading) {
+                            if i > 0 {
+                                RowDivider(inset: 52)
+                            }
+                            if item.kind == "macApp" {
+                                SettingsRow(icon: item.icon, title: item.title, subtitle: item.subtitle) {
+                                    MacAppAccessory(item: item)
+                                }.id(item.id)
+                            } else {
+                                SingleLineSettingsRow(icon: item.icon, title: item.title, subtitle: item.subtitle) {
+                                    if item.status == "installed" {
+                                        Image("mark:checkmark.circle.fill:mint").frame(width: 20, height: 20).accessibilityLabel(l10n("dictationOnboardingView.installed")).id("addon-installed-\(item.id)")
+                                    } else if item.status == "busy" {
+                                        Spinner().id("addon-busy-\(item.id)")
+                                    } else if item.status == "needsSetup" {
+                                        SecondaryButton(title: l10n("homePage.set.up"))
+                                            .onTap { emit("openAddonSetup") }
+                                            .accessibilityLabel("\(l10n("homePage.set.up")) \(item.title)")
+                                            .id("addon-setup-\(item.id)")
+                                    } else {
+                                        SecondaryButton(title: item.buttonTitle, enabled: item.buttonEnabled)
+                                            .onTap { emit("installAddon", item.itemId) }
+                                            .accessibilityLabel("\(item.buttonTitle) \(item.title)")
+                                            .id("addon-action-\(item.id)")
+                                    }
+                                }.id(item.id)
+                            }
+                        }.fillWidth()
+                    }
+                }
+            }.fillWidth()
+        }
+    } else if tabIndex == 1 {
+        SectionGap(height: 8)
+        SettingsCard {
+            BoldSettingsRow(
+                icon: "icon:bolt.horizontal.fill:accent",
+                title: l10n("pluginsPage.connect.apps.in.one.click"),
+                subtitle: l10n("pluginsPage.online.apps.open.their.sign.in.page.in")
+            ) {
+                SecondaryButton(title: addingCustom ? cancelTitle : l10n("pluginsPage.add.your.own"))
+                    .onTap { emit("toggleAddingCustom") }
+                    .accessibilityLabel(addingCustom ? cancelTitle : l10n("pluginsPage.add.your.own"))
+                    .id("plugins-add-custom")
+            }.id("plugins-apps-intro")
+
+            if addingCustom {
+                RowDivider(inset: 52)
+                HStack(spacing: 8, alignment: .center) {
+                    TextField(l10n("pluginsPage.command.https.address.mcp.add.line.or.json"), text: $customAddress)
+                        .fillWidth()
+                        .onChange { emit("setCustomAddress", newValue) }
+                        .accessibilityLabel(l10n("pluginsPage.command.https.address.mcp.add.line.or.json"))
+                        .id("custom-mcp-address")
+                }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+
+                RowDivider(inset: 52)
+                SettingsRow(icon: customHintIcon, title: customHintText).id("custom-mcp-hint")
+
+                RowDivider(inset: 52)
+                HStack(spacing: 8, alignment: .center) {
+                    TextField(customNamePlaceholder, text: $customName)
+                        .fillWidth()
+                        .onChange { emit("setCustomName", newValue) }
+                        .accessibilityLabel(customNamePlaceholder)
+                        .id("custom-mcp-name")
+                }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+
+                if customIsLocal {
+                    RowDivider(inset: 52)
+                    HStack(spacing: 8, alignment: .center) {
+                        TextField(l10n("pluginsPage.keychain.secrets.it.needs.comma.separated.optional.e"), text: $customSecrets)
+                            .fillWidth()
+                            .onChange { emit("setCustomSecrets", newValue) }
+                            .accessibilityLabel(l10n("pluginsPage.keychain.secrets.it.needs.comma.separated.optional.e"))
+                            .id("custom-mcp-secrets")
+                    }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+                }
+
+                RowDivider(inset: 52)
+                HStack(spacing: 8, alignment: .center) {
+                    Spacer()
+                    PrimaryButton(title: connectTitle, enabled: canConnectCustom)
+                        .onTap { emit("connectCustom") }
+                        .accessibilityLabel(connectTitle)
+                        .id("custom-mcp-connect")
+                }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+            }
+        }
+
+        for app in slice(appsMacApps, 0, 20) key app.id {
+            VStack(spacing: 0, alignment: .leading) {
+                SectionGap(height: 8)
+                SettingsCard {
+                    SettingsRow(icon: app.icon, title: app.title, subtitle: app.subtitle) {
+                        MacAppAccessory(item: app)
+                    }.id("apps-macapp-\(app.itemId)")
+                }
+            }.fillWidth()
+        }
+
+        if showsClaudeCode {
+            SectionGap(height: 8)
+            SettingsCard {
+                BoldSettingsRow(icon: "icon:terminal.fill:amber", title: "Claude Code", subtitle: claudeSubtitle) {
+                    if claudeMode == "spinner" {
+                        Spinner().id("claude-spinner")
+                    } else if claudeMode == "get" {
+                        SecondaryButton(title: l10n("pluginsPage.get.claude.code"))
+                            .onTap { emit("signInClaudeCode") }
+                            .accessibilityLabel(l10n("pluginsPage.get.claude.code"))
+                            .id("claude-get")
+                    } else if claudeMode == "signIn" {
+                        PrimaryButton(title: l10n("pluginsPage.sign.in"))
+                            .onTap { emit("signInClaudeCode") }
+                            .accessibilityLabel(l10n("pluginsPage.sign.in"))
+                            .id("claude-signin")
+                    } else {
+                        Toggle(value: claudeEnabled)
+                            .onChange { emit("setClaudeEnabled", newValue) }
+                            .accessibilityLabel("Claude Code")
+                            .id("claude-enabled")
+                    }
+                }.id("claude-row")
+
+                if claudeReady && claudeEnabled {
+                    RowDivider(inset: 52)
+                    SettingsRow(
+                        icon: "icon:hand.raised.fill:amber",
+                        title: l10n("pluginsPage.ask.before.each.task"),
+                        subtitle: l10n("pluginsPage.off.tasks.in.folders.you.ve.already.allowed")
+                    ) {
+                        Toggle(value: claudeAskEachTask)
+                            .onChange { emit("setClaudeAskEachTask", newValue) }
+                            .accessibilityLabel(l10n("pluginsPage.ask.before.each.task"))
+                            .id("claude-ask")
+                    }
+
+                    RowDivider(inset: 52)
+                    SettingsRow(
+                        icon: "icon:hammer.fill:accent",
+                        title: l10n("pluginsPage.run.builds.and.commands"),
+                        subtitle: l10n("pluginsPage.lets.it.run.xcodebuild.tests.and.other.shell")
+                    ) {
+                        Toggle(value: claudeAllowShell)
+                            .onChange { emit("setClaudeAllowShell", newValue) }
+                            .accessibilityLabel(l10n("pluginsPage.run.builds.and.commands"))
+                            .id("claude-shell")
+                    }
+
+                    RowDivider(inset: 52)
+                    SettingsRow(icon: "icon:cpu.fill:mint", title: l10n("homePage.model")) {
+                        MenuButton(title: claudeModelTitle)
+                            .onTap { emit("openClaudeModelMenu") }
+                            .accessibilityLabel(l10n("homePage.model"))
+                            .accessibilityValue(claudeModelTitle)
+                            .id("claude-model")
+                    }
+
+                    RowDivider(inset: 52)
+                    SettingsRow(
+                        icon: "icon:folder.fill:accent",
+                        title: l10n("pluginsPage.allowed.folders"),
+                        subtitle: count(claudeFolders) == 0 ? l10n("pluginsPage.none.yet.by.default.it.works.in.the") : ""
+                    ) {
+                        SecondaryButton(title: l10n("pluginsPage.add.folder"))
+                            .onTap { emit("addClaudeFolder") }
+                            .accessibilityLabel(l10n("pluginsPage.add.folder"))
+                            .id("claude-add-folder")
+                    }
+
+                    for folder in slice(claudeFolders, 0, 50) key folder.id {
+                        VStack(spacing: 0, alignment: .leading) {
+                            RowDivider(inset: 52)
+                            SingleLineSettingsRow(title: folder.display, indented: true) {
+                                DestructiveButton(title: removeTitle)
+                                    .onTap { emit("removeClaudeFolder", folder.id) }
+                                    .accessibilityLabel("\(removeTitle) \(folder.display)")
+                                    .id("claude-folder-remove-\(folder.id)")
+                            }.id("claude-folder-\(folder.id)")
+                        }.fillWidth()
+                    }
+
+                    for job in slice(claudeJobs, 0, 20) key job.id {
+                        VStack(spacing: 0, alignment: .leading) {
+                            RowDivider(inset: 52)
+                            SingleLineSettingsRow(title: job.title, subtitle: job.subtitle, indented: true) {
+                                HStack(spacing: 8, alignment: .center) {
+                                    Spinner().id("claude-job-spinner-\(job.id)")
+                                    SecondaryButton(title: l10n("computerPage.stop"))
+                                        .onTap { emit("stopClaudeJob", job.id) }
+                                        .accessibilityLabel("\(l10n("computerPage.stop")) \(job.title)")
+                                        .id("claude-job-stop-\(job.id)")
+                                }
+                            }.id("claude-job-\(job.id)")
+                        }.fillWidth()
+                    }
+                }
+            }
+            SectionNote(text: l10n("pluginsPage.the.agent.hands.coding.in.your.mac.projects")).id("claude-note")
+        }
+
+        if count(connectedApps) > 0 {
+            SectionCaption(text: l10n("homePage.connected")).id("connected-apps-caption")
+            SettingsCard {
+                for server, i in slice(connectedApps, 0, 200) key server.id {
+                    VStack(spacing: 0, alignment: .leading) {
+                        if i > 0 {
+                            RowDivider(inset: 52)
+                        }
+                        SettingsRow(icon: server.icon, title: server.title, subtitle: server.subtitle) {
+                            HStack(spacing: 8, alignment: .center) {
+                                HStack(spacing: 8, alignment: .center) {
+                                    if server.busy {
+                                        Spinner().id("app-spinner-\(server.id)")
+                                    }
+                                    if server.signingIn {
+                                        SecondaryButton(title: cancelTitle)
+                                            .onTap { emit("cancelAppSignIn", server.id) }
+                                            .accessibilityLabel("\(cancelTitle) \(server.title)")
+                                            .id("app-cancel-\(server.id)")
+                                    } else if server.needsSignIn || server.reconnects {
+                                        if !server.busy {
+                                            SecondaryButton(title: server.needsSignIn ? signInTitle : connectTitle)
+                                                .onTap { emit("connectApp", server.id) }
+                                                .accessibilityLabel("\(server.needsSignIn ? signInTitle : connectTitle) \(server.title)")
+                                                .id("app-connect-\(server.id)")
+                                        }
+                                    } else {
+                                        Toggle(value: server.enabled)
+                                            .onChange { emit("setAppEnabled", server.id, newValue) }
+                                            .accessibilityLabel(server.title)
+                                            .id("app-toggle-\(server.id)")
+                                    }
+                                }.onTap {}.pressOpacity(1)
+                                Image("disclosure").frame(width: 14, height: 14).rotation(server.expanded ? 180 : 0).animation(0.2)
+                            }
+                        }.onTap { emit("toggleAppExpanded", server.id) }
+                            .accessibilityLabel(server.title)
+                            .accessibilityValue(server.expanded ? expandedLabel : collapsedLabel)
+                            .id("app-\(server.id)")
+
+                        if server.expanded {
+                            if server.errorText != "" {
+                                RowDivider(inset: 52)
+                                SettingsRow(icon: "icon:exclamationmark.triangle:amber", title: server.errorText)
+                                    .padding(leading: 26)
+                                    .id("app-error-\(server.id)")
+                            }
+
+                            if server.isAccessibilityServer {
+                                RowDivider(inset: 52)
+                                SettingsRow(
+                                    icon: server.accessibilityTrusted ? "icon:checkmark:mint" : "icon:exclamationmark:amber",
+                                    title: l10n("dictationOnboardingView.accessibility"),
+                                    subtitle: server.accessibilitySubtitle
+                                ) {
+                                    SecondaryButton(title: server.accessibilityTrusted ? l10n("harnessController.open.settings") : l10n("permissionPages.turn.on"))
+                                        .onTap { emit("openAccessibilitySettings") }
+                                        .accessibilityLabel(server.accessibilityTrusted ? l10n("harnessController.open.settings") : l10n("permissionPages.turn.on"))
+                                        .id("app-access-\(server.id)")
+                                }.padding(leading: 26)
+
+                                RowDivider(inset: 52)
+                                SettingsRow(
+                                    icon: "icon:cursorarrow.motionlines:accent",
+                                    title: l10n("permissionPages.show.the.agent.s.cursor"),
+                                    subtitle: l10n("permissionPages.a.small.blue.cursor.shows.where.the.agent")
+                                ) {
+                                    Toggle(value: server.cursorEnabled)
+                                        .onChange { emit("setAgentCursor", server.id, newValue) }
+                                        .accessibilityLabel(l10n("permissionPages.show.the.agent.s.cursor"))
+                                        .id("app-cursor-\(server.id)")
+                                }.padding(leading: 26)
+                            }
+
+                            RowDivider(inset: 52)
+                            SingleLineSettingsRow(title: server.commandLine, subtitle: server.commandHint, indented: true) {
+                                HStack(spacing: 8, alignment: .center) {
+                                    if server.hasTools {
+                                        MenuButton(title: l10n("pluginsPage.set.all"))
+                                            .onTap { emit("openSetAllRulesMenu", server.id) }
+                                            .accessibilityLabel("\(l10n("pluginsPage.set.all")) \(server.title)")
+                                            .id("app-set-all-\(server.id)")
+                                    }
+                                    if server.canSignOut {
+                                        SecondaryButton(title: l10n("pluginsPage.sign.out"))
+                                            .onTap { emit("signOutApp", server.id) }
+                                            .accessibilityLabel("\(l10n("pluginsPage.sign.out")) \(server.title)")
+                                            .id("app-signout-\(server.id)")
+                                    }
+                                    if server.canTurnOff {
+                                        SecondaryButton(title: l10n("pluginsPage.turn.off"))
+                                            .onTap { emit("turnOffApp", server.id) }
+                                            .accessibilityLabel("\(l10n("pluginsPage.turn.off")) \(server.title)")
+                                            .id("app-turnoff-\(server.id)")
+                                    }
+                                    DestructiveButton(title: removeTitle)
+                                        .onTap { emit("removeApp", server.id) }
+                                        .accessibilityLabel("\(removeTitle) \(server.title)")
+                                        .id("app-remove-\(server.id)")
+                                }
+                            }.id("app-command-\(server.id)")
+
+                            if server.hasTools {
+                                for tool in slice(server.tools, 0, 200) key tool.id {
+                                    VStack(spacing: 0, alignment: .leading) {
+                                        RowDivider(inset: 52)
+                                        SingleLineSettingsRow(title: tool.name, subtitle: tool.description, indented: true) {
+                                            Segments(titles: ruleTitles, selected: tool.ruleIndex, compact: true)
+                                                .onChange { emit("setMCPRule", server.id, tool.name, newValue) }
+                                                .accessibilityLabel(tool.name)
+                                                .id("app-tool-rule-\(server.id)-\(tool.id)")
+                                        }.id("app-tool-\(server.id)-\(tool.id)")
+                                    }.fillWidth()
+                                }
+                            } else if server.noToolsText != "" {
+                                RowDivider(inset: 52)
+                                SettingsRow(title: server.noToolsText, indented: true) {
+                                    if server.noToolsButtonTitle != "" {
+                                        SecondaryButton(title: server.noToolsButtonTitle)
+                                            .onTap { emit("connectApp", server.id) }
+                                            .accessibilityLabel(server.noToolsButtonTitle)
+                                            .id("app-notools-action-\(server.id)")
+                                    }
+                                }.id("app-notools-\(server.id)")
+                            }
+                        }
+                    }.fillWidth()
+                }
+            }
+        }
+
+        if count(onlinePresets) > 0 {
+            SectionCaption(text: l10n("pluginsPage.online.apps")).id("online-presets-caption")
+            SettingsCard {
+                for server, i in slice(onlinePresets, 0, 200) key server.id {
+                    VStack(spacing: 0, alignment: .leading) {
+                        if i > 0 {
+                            RowDivider(inset: 52)
+                        }
+                        PresetAppRow(server: server, prefix: "online")
+                    }.fillWidth()
+                }
+            }
+        }
+
+        if count(localPresets) > 0 {
+            SectionCaption(text: l10n("pluginsPage.on.this.mac")).id("local-presets-caption")
+            SettingsCard {
+                for server, i in slice(localPresets, 0, 200) key server.id {
+                    VStack(spacing: 0, alignment: .leading) {
+                        if i > 0 {
+                            RowDivider(inset: 52)
+                        }
+                        PresetAppRow(server: server, prefix: "local")
+                    }.fillWidth()
+                }
+            }
+        }
+
+        if showAllAppsTitle != "" {
+            SectionGap(height: 8)
+            SettingsCard {
+                SettingsRow(title: showAllAppsTitle) {
+                    Image("mark:chevron.right:gray").frame(width: 8, height: 12)
+                }.onTap { emit("showAllApps") }
+                    .accessibilityLabel(showAllAppsTitle)
+                    .id("plugins-show-all-apps")
+            }
+        }
+
+        if emptyText != "" {
+            SectionNote(text: emptyText).id("plugins-empty")
+        }
+    } else if tabIndex == 2 {
+        if emptyText != "" {
+            SectionNote(text: emptyText).id("plugins-empty")
+        }
+
+        for category in slice(serviceCategories, 0, 20) key category.id {
+            VStack(spacing: 0, alignment: .leading) {
+                SectionCaption(text: category.title).id("service-category-\(category.id)")
+                SettingsCard {
+                    for item, i in slice(category.items, 0, 200) key item.id {
+                        VStack(spacing: 0, alignment: .leading) {
+                            if i > 0 {
+                                RowDivider(inset: 52)
+                            }
+                            if item.kind == "macApp" {
+                                SettingsRow(icon: item.icon, title: item.title, subtitle: item.subtitle) {
+                                    MacAppAccessory(item: item)
+                                }.id("service-\(item.id)")
+                            } else if item.kind == "gmail" {
+                                SettingsRow(icon: item.icon, title: item.title, subtitle: item.subtitle) {
+                                    if item.gmailMode == "connected" {
+                                        HStack(spacing: 8, alignment: .center) {
+                                            Image("mark:checkmark.circle.fill:mint").frame(width: 20, height: 20).accessibilityLabel(l10n("homePage.connected")).id("gmail-connected")
+                                            DestructiveButton(title: disconnectTitle)
+                                                .onTap { emit("disconnectGmail") }
+                                                .accessibilityLabel("\(disconnectTitle) \(item.title)")
+                                                .id("gmail-disconnect")
+                                        }
+                                    } else if item.gmailMode == "signingIn" {
+                                        HStack(spacing: 8, alignment: .center) {
+                                            Spinner().id("gmail-spinner")
+                                            SecondaryButton(title: cancelTitle)
+                                                .onTap { emit("cancelGmailSignIn") }
+                                                .accessibilityLabel(cancelTitle)
+                                                .id("gmail-cancel")
+                                        }
+                                    } else {
+                                        HStack(spacing: 8, alignment: .center) {
+                                            SecondaryButton(title: l10n("pluginsPage.use.an.app.password"))
+                                                .onTap { emit("useGmailAppPassword", true) }
+                                                .accessibilityLabel(l10n("pluginsPage.use.an.app.password"))
+                                                .id("gmail-app-password")
+                                            GoogleSignInButton(title: l10n("settingsRows.sign.in.with.google"), enabled: item.googleConfigured)
+                                                .onTap { emit("signInGmail") }
+                                                .accessibilityLabel(l10n("settingsRows.sign.in.with.google"))
+                                                .id("gmail-signin")
+                                        }
+                                    }
+                                }.id("service-gmail")
+                            } else if item.kind == "phone" {
+                                if !item.phoneConnected {
+                                    SettingsRow(icon: item.icon, title: item.title, subtitle: item.subtitle).id("service-phone")
+                                    RowDivider(inset: 52)
+                                    HStack(spacing: 8, alignment: .center) {
+                                        TextField(phoneKeyPlaceholder, text: $phoneKeyDraft)
+                                            .secure()
+                                            .fillWidth()
+                                            .onTap { submitPhoneKey(item.phoneBusy) }
+                                            .accessibilityLabel(phoneKeyPlaceholder)
+                                            .id("phone-key-input")
+                                        SecondaryButton(
+                                            title: item.phoneBusy ? l10n("dictationOnboardingView.checking") : connectTitle,
+                                            enabled: !item.phoneBusy && phoneKeyDraft != ""
+                                        ).onTap { submitPhoneKey(item.phoneBusy) }
+                                            .accessibilityLabel(connectTitle)
+                                            .id("phone-key-connect")
+                                    }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+
+                                    if item.phoneKeyPageTitle != "" {
+                                        RowDivider(inset: 52)
+                                        SettingsRow(title: item.phoneKeyPageTitle, indented: true) {
+                                            Image("mark:chevron.right:gray").frame(width: 8, height: 12)
+                                        }.onTap { emit("openPhoneKeyPage") }
+                                            .accessibilityLabel(item.phoneKeyPageTitle)
+                                            .id("phone-key-page")
+                                    }
+                                } else {
+                                    SettingsRow(icon: item.icon, title: item.title, subtitle: item.subtitle) {
+                                        HStack(spacing: 8, alignment: .center) {
+                                            Image("mark:checkmark.circle.fill:mint").frame(width: 20, height: 20).accessibilityLabel(l10n("homePage.connected")).id("phone-connected")
+                                            DestructiveButton(title: disconnectTitle)
+                                                .onTap { emit("disconnectPhone") }
+                                                .accessibilityLabel("\(disconnectTitle) \(item.title)")
+                                                .id("phone-disconnect")
+                                        }
+                                    }.id("service-phone")
+
+                                    RowDivider(inset: 52)
+                                    HStack(spacing: 8, alignment: .center) {
+                                        TextField(l10n("pluginsPage.caller.id.optional.like.14155550199"), text: $phoneFromDraft)
+                                            .fillWidth()
+                                            .onTap { submitPhoneFrom() }
+                                            .accessibilityLabel(l10n("pluginsPage.caller.id.optional.like.14155550199"))
+                                            .id("phone-from-input")
+                                        SecondaryButton(title: saveTitle)
+                                            .onTap { submitPhoneFrom() }
+                                            .accessibilityLabel(saveTitle)
+                                            .id("phone-from-save")
+                                    }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+
+                                    if item.phoneHasNumbersPage {
+                                        RowDivider(inset: 52)
+                                        SettingsRow(title: l10n("pluginsPage.get.a.number"), indented: true) {
+                                            Image("mark:chevron.right:gray").frame(width: 8, height: 12)
+                                        }.onTap { emit("openPhoneNumbersPage") }
+                                            .accessibilityLabel(l10n("pluginsPage.get.a.number"))
+                                            .id("phone-numbers-page")
+                                    }
+
+                                    RowDivider(inset: 52)
+                                    SettingsRow(title: l10n("pluginsPage.ask.before.each.call"), indented: true) {
+                                        Toggle(value: item.phoneAskFirst)
+                                            .onChange { emit("setPhoneAskFirst", newValue) }
+                                            .accessibilityLabel(l10n("pluginsPage.ask.before.each.call"))
+                                            .id("phone-ask")
+                                    }
+
+                                    RowDivider(inset: 52)
+                                    SettingsRow(title: l10n("pluginsPage.calls.a.day"), indented: true) {
+                                        MenuButton(title: item.phoneDailyLimitTitle)
+                                            .onTap { emit("openPhoneDailyLimitMenu") }
+                                            .accessibilityLabel(l10n("pluginsPage.calls.a.day"))
+                                            .accessibilityValue(item.phoneDailyLimitTitle)
+                                            .id("phone-daily")
+                                    }
+
+                                    RowDivider(inset: 52)
+                                    SettingsRow(title: l10n("pluginsPage.at.once"), subtitle: item.phoneConcurrentSubtitle, indented: true) {
+                                        PhoneConcurrentStepper(item: item)
+                                    }
+
+                                    RowDivider(inset: 52)
+                                    HStack(spacing: 8, alignment: .center) {
+                                        TextField(l10n("pluginsPage.your.number.for.a.test.call"), text: $phoneTestNumber)
+                                            .fillWidth()
+                                            .onChange { emit("setPhoneTestNumber", newValue) }
+                                            .onTap { submitPhoneTest(item.phoneBusy) }
+                                            .accessibilityLabel(l10n("pluginsPage.your.number.for.a.test.call"))
+                                            .id("phone-test-input")
+                                        SecondaryButton(
+                                            title: l10n("pluginsPage.test.call"),
+                                            enabled: !item.phoneBusy && phoneTestNumber != ""
+                                        ).onTap { submitPhoneTest(item.phoneBusy) }
+                                            .accessibilityLabel(l10n("pluginsPage.test.call"))
+                                            .id("phone-test-call")
+                                    }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+                                }
+                            } else {
+                                SingleLineSettingsRow(icon: item.icon, title: item.title, subtitle: item.subtitle) {
+                                    if item.accessoryMode == "spinner" {
+                                        Spinner().id("service-spinner-\(item.id)")
+                                    } else if item.accessoryMode == "installed" {
+                                        HStack(spacing: 8, alignment: .center) {
+                                            Image("mark:checkmark.circle.fill:mint").frame(width: 20, height: 20).accessibilityLabel(l10n("dictationOnboardingView.installed")).id("service-installed-\(item.id)")
+                                            MoreButton()
+                                                .onTap { emit("openServiceMoreMenu", item.id) }
+                                                .accessibilityLabel("\(l10n("settingsRows.more")) \(item.title)")
+                                                .id("service-more-\(item.id)")
+                                        }
+                                    } else if item.accessoryMode == "install" {
+                                        SecondaryButton(title: installTitle, enabled: item.canInstall)
+                                            .onTap { emit("installService", item.id) }
+                                            .accessibilityLabel("\(installTitle) \(item.title)")
+                                            .id("service-install-\(item.id)")
+                                    } else if item.accessoryMode == "signIn" {
+                                        HStack(spacing: 8, alignment: .center) {
+                                            SecondaryButton(title: item.expanded ? cancelTitle : l10n("pluginsPage.paste.a.token"))
+                                                .onTap { emit("toggleServiceExpanded", item.id) }
+                                                .accessibilityLabel(item.expanded ? cancelTitle : l10n("pluginsPage.paste.a.token"))
+                                                .id("service-token-\(item.id)")
+                                            PrimaryButton(title: l10n("pluginsPage.sign.in.with.browser.771"), enabled: item.canBrowserSignIn)
+                                                .onTap { emit("browserSignInService", item.id) }
+                                                .accessibilityLabel("\(l10n("pluginsPage.sign.in.with.browser.771")) \(item.title)")
+                                                .id("service-signin-\(item.id)")
+                                        }
+                                    } else {
+                                        SecondaryButton(title: item.expanded ? cancelTitle : l10n("dictationPage.set.up"))
+                                            .onTap { emit("toggleServiceExpanded", item.id) }
+                                            .accessibilityLabel(item.expanded ? cancelTitle : l10n("dictationPage.set.up"))
+                                            .id("service-setup-\(item.id)")
+                                    }
+                                }.id("service-\(item.id)")
+
+                                if item.signInMode == "progress" {
+                                    RowDivider(inset: 52)
+                                    SettingsRow(title: item.signInMessage, indented: true) {
+                                        HStack(spacing: 8, alignment: .center) {
+                                            Spinner().id("service-signin-spinner-\(item.id)")
+                                            SecondaryButton(title: cancelTitle)
+                                                .onTap { emit("cancelBrowserSignIn", item.id) }
+                                                .accessibilityLabel(cancelTitle)
+                                                .id("service-signin-cancel-\(item.id)")
+                                        }
+                                    }.id("service-signin-progress-\(item.id)")
+                                } else if item.signInMode == "waiting" {
+                                    if item.signInCode != "" {
+                                        RowDivider(inset: 52)
+                                        BoldSettingsRow(
+                                            title: item.signInCode,
+                                            subtitle: l10n("pluginsPage.enter.this.code.in.the.browser"),
+                                            indented: true
+                                        ) {
+                                            SecondaryButton(title: item.signInCopied ? l10n("dictationHUD.copied") : l10n("computerPage.copy"))
+                                                .onTap { emit("copySignInCode", item.signInCode) }
+                                                .accessibilityLabel(l10n("computerPage.copy"))
+                                                .id("service-signin-copy-\(item.id)")
+                                        }.id("service-signin-code-\(item.id)")
+                                    }
+                                    RowDivider(inset: 52)
+                                    SettingsRow(title: l10n("pluginsPage.waiting.for.you.to.finish.in.the.browser"), indented: true) {
+                                        HStack(spacing: 8, alignment: .center) {
+                                            Spinner().id("service-signin-spinner-\(item.id)")
+                                            if item.signInHasOpenURL {
+                                                SecondaryButton(title: l10n("pluginsPage.open.again"))
+                                                    .onTap { emit("openBrowserSignInPage", item.id) }
+                                                    .accessibilityLabel(l10n("pluginsPage.open.again"))
+                                                    .id("service-signin-open-\(item.id)")
+                                            }
+                                            SecondaryButton(title: cancelTitle)
+                                                .onTap { emit("cancelBrowserSignIn", item.id) }
+                                                .accessibilityLabel(cancelTitle)
+                                                .id("service-signin-cancel-\(item.id)")
+                                        }
+                                    }.id("service-signin-waiting-\(item.id)")
+                                } else if item.signInMode == "failed" {
+                                    RowDivider(inset: 52)
+                                    SettingsRow(icon: "icon:exclamationmark:amber", title: item.signInMessage) {
+                                        SecondaryButton(title: l10n("pluginsPage.ok"))
+                                            .onTap { emit("dismissBrowserSignIn", item.id) }
+                                            .accessibilityLabel(l10n("pluginsPage.ok"))
+                                            .id("service-signin-ok-\(item.id)")
+                                    }.padding(leading: 26).id("service-signin-failed-\(item.id)")
+                                }
+
+                                if item.expanded {
+                                    for secret in slice(item.secrets, 0, 20) key secret.id {
+                                        VStack(spacing: 0, alignment: .leading) {
+                                            RowDivider(inset: 52)
+                                            SingleLineSettingsRow(icon: "icon:key.fill:amber", title: secret.name, subtitle: secret.reason) {
+                                                if secret.saved {
+                                                    HStack(spacing: 8, alignment: .center) {
+                                                        Text(l10n("hUDLabView.saved")).font(.callout).color(.secondary)
+                                                        DestructiveButton(title: removeTitle)
+                                                            .onTap { emit("removeServiceSecret", secret.name) }
+                                                            .accessibilityLabel("\(removeTitle) \(secret.name)")
+                                                            .id("service-secret-remove-\(secret.id)")
+                                                    }
+                                                } else if !isActiveSecret(secret.id, activeSecretKey) {
+                                                    SecondaryButton(title: l10n("pluginsPage.paste.the.key"))
+                                                        .onTap { secretDraft = ""; emit("selectSecretInput", secret.id) }
+                                                        .accessibilityLabel("\(l10n("pluginsPage.paste.the.key")) \(secret.name)")
+                                                        .id("service-secret-select-\(secret.id)")
+                                                }
+                                            }.padding(leading: 26).id("service-secret-\(secret.id)")
+
+                                            if !secret.saved && isActiveSecret(secret.id, activeSecretKey) {
+                                                RowDivider(inset: 52)
+                                                HStack(spacing: 8, alignment: .center) {
+                                                    TextField(l10n("pluginsPage.paste.the.key"), text: $secretDraft)
+                                                        .secure()
+                                                        .fillWidth()
+                                                        .onTap { submitSecret(secret.name) }
+                                                        .accessibilityLabel(secret.name)
+                                                        .id("service-secret-input-\(secret.id)")
+                                                    SecondaryButton(title: saveTitle, enabled: secretDraft != "")
+                                                        .onTap { submitSecret(secret.name) }
+                                                        .accessibilityLabel("\(saveTitle) \(secret.name)")
+                                                        .id("service-secret-save-\(secret.id)")
+                                                }.padding(top: rowPadV, bottom: rowPadV, leading: 78, trailing: rowPadH).fillWidth()
+                                            }
+                                        }.fillWidth()
+                                    }
+
+                                    if item.showsInstallInExpanded {
+                                        RowDivider(inset: 52)
+                                        HStack(spacing: 8, alignment: .center) {
+                                            Spacer()
+                                            PrimaryButton(title: installTitle, enabled: item.canInstall)
+                                                .onTap { emit("installService", item.id) }
+                                                .accessibilityLabel("\(installTitle) \(item.title)")
+                                                .id("service-expanded-install-\(item.id)")
+                                        }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+                                    }
+                                }
+
+                                if item.showsUseGoogleInstead {
+                                    RowDivider(inset: 52)
+                                    HStack(spacing: 8, alignment: .center) {
+                                        Spacer()
+                                        SecondaryButton(title: l10n("pluginsPage.use.sign.in.with.google.instead"))
+                                            .onTap { emit("useGmailAppPassword", false) }
+                                            .accessibilityLabel(l10n("pluginsPage.use.sign.in.with.google.instead"))
+                                            .id("gmail-use-google")
+                                    }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+                                }
+                            }
+                        }.fillWidth()
+                    }
+                }
+            }.fillWidth()
+        }
+        SectionNote(text: l10n("pluginsPage.services.run.inside.the.vm.with.an.api")).id("plugins-services-note")
+    } else {
+        SectionNote(text: l10n("pluginsPage.software.built.into.the.vm.s.base.image")).id("plugins-addons-note")
+        if emptyText != "" {
+            SectionNote(text: emptyText).id("plugins-empty")
+        }
+
+        for plugin in slice(addOns, 0, 50) key plugin.id {
+            VStack(spacing: 0, alignment: .leading) {
+                SectionGap(height: 8)
+                SettingsCard {
+                    BoldSettingsRow(icon: plugin.icon, title: plugin.title, subtitle: plugin.subtitle) {
+                        if plugin.accessoryMode == "openDesktop" {
+                            SecondaryButton(title: l10n("pluginsPage.open.desktop"))
+                                .onTap { emit("openDesktop") }
+                                .accessibilityLabel(l10n("pluginsPage.open.desktop"))
+                                .id("addon-open-desktop-\(plugin.id)")
+                        } else if plugin.accessoryMode == "installed" {
+                            Image("mark:checkmark.circle.fill:mint").frame(width: 20, height: 20).accessibilityLabel(l10n("dictationOnboardingView.installed")).id("addon-installed-\(plugin.id)")
+                        } else if plugin.accessoryMode == "busy" {
+                            HStack(spacing: 8, alignment: .center) {
+                                Spinner().id("addon-spinner-\(plugin.id)")
+                                Text(plugin.busyText).font(.callout).color(.secondary)
+                            }
+                        } else if plugin.accessoryMode == "install" {
+                            PrimaryButton(title: installTitle, enabled: plugin.installEnabled)
+                                .onTap { emit("installAddOn", plugin.id) }
+                                .accessibilityLabel("\(installTitle) \(plugin.title)")
+                                .id("addon-install-\(plugin.id)")
+                        }
+                    }.id("addon-\(plugin.id)")
+
+                    if plugin.progressMode == "active" {
+                        if plugin.progressHasFraction {
+                            RowDivider(inset: 52)
+                            Progress(plugin.progressFraction).tint(.accent).fillWidth().padding(top: 8, bottom: 8, leading: 52, trailing: rowPadH).accessibilityLabel(plugin.progressLabel).id("addon-progress-bar-\(plugin.id)")
+                        }
+                        RowDivider(inset: 52)
+                        SingleLineSettingsRow(title: plugin.progressLabel, subtitle: plugin.progressStep, indented: true) {
+                            HStack(spacing: 8, alignment: .center) {
+                                if !plugin.progressHasFraction {
+                                    Spinner().id("addon-progress-spinner-\(plugin.id)")
+                                }
+                                Text(plugin.progressElapsed).font(.body).color(.secondary)
+                                if plugin.progressCanCancel {
+                                    SecondaryButton(title: cancelTitle)
+                                        .onTap { emit("cancelAddOnInstall") }
+                                        .accessibilityLabel(cancelTitle)
+                                        .id("addon-progress-cancel-\(plugin.id)")
+                                }
+                            }
+                        }.id("addon-progress-status-\(plugin.id)")
+                    } else if plugin.progressMode == "failed" {
+                        RowDivider(inset: 52)
+                        SettingsRow(icon: "icon:exclamationmark:rose", title: plugin.progressLabel) {
+                            HStack(spacing: 8, alignment: .center) {
+                                SecondaryButton(title: l10n("dictationOnboardingView.retry"))
+                                    .onTap { emit("retryAddOnInstall", plugin.id) }
+                                    .accessibilityLabel(l10n("dictationOnboardingView.retry"))
+                                    .id("addon-progress-retry-\(plugin.id)")
+                                if plugin.progressHasLog {
+                                    SecondaryButton(title: showsLog ? l10n("pluginsPage.hide.log") : l10n("pluginsPage.show.log"))
+                                        .onTap { emit("toggleAddOnLog") }
+                                        .accessibilityLabel(showsLog ? l10n("pluginsPage.hide.log") : l10n("pluginsPage.show.log"))
+                                        .id("addon-progress-log-toggle-\(plugin.id)")
+                                }
+                            }
+                        }.id("addon-progress-failed-\(plugin.id)")
+
+                        if showsLog && plugin.progressLogText != "" {
+                            RowDivider(inset: 52)
+                            SettingsRow(title: plugin.progressLogText, indented: true).id("addon-progress-log-\(plugin.id)")
+                        }
+                    } else if plugin.progressMode == "cancelled" {
+                        RowDivider(inset: 52)
+                        SettingsRow(title: plugin.progressLabel, indented: true) {
+                            SecondaryButton(title: l10n("pluginsPage.install.again"))
+                                .onTap { emit("retryAddOnInstall", plugin.id) }
+                                .accessibilityLabel(l10n("pluginsPage.install.again"))
+                                .id("addon-progress-again-\(plugin.id)")
+                        }.id("addon-progress-cancelled-\(plugin.id)")
+                    }
+                }
+            }.fillWidth()
+        }
+    }
+}

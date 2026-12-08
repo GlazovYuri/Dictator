@@ -1,0 +1,620 @@
+state hasMoreActions = true
+state tabTitles = []
+state tabIndex = 0
+
+state lockdown = false
+state lockdownSubtitle = ""
+
+state hasUsageStats = false
+state cpuFraction = 0.0
+state cpuDetail = "–"
+state cpuPercent = "–"
+state memoryFraction = 0.0
+state memoryDetail = "–"
+state memoryPercent = "–"
+state diskFraction = 0.0
+state diskDetail = "–"
+state diskPercent = "–"
+state usageError = ""
+state usageNote = ""
+
+state vmOpen = false
+state vmSubtitle = ""
+state vmSummary = ""
+state cpuValueText = "2"
+state cpuSubtitle = ""
+state canDecreaseCpus = false
+state canIncreaseCpus = true
+state memoryValueText = "4"
+state memorySubtitle = ""
+state canDecreaseMemory = false
+state canIncreaseMemory = true
+state diskValueText = "32"
+state diskSubtitle = ""
+state canDecreaseDisk = false
+state canIncreaseDisk = true
+state storageDetail = "…"
+state storageIsExternal = false
+state storageMoving = false
+state storageProgress = 0.0
+state resourcesDirty = false
+
+state diskCopies = []
+
+state consoleOpen = false
+state consoleTranscript = ""
+state commandText = ""
+state canRunCommand = false
+state consoleSuggestions = []
+
+state processesOpen = false
+state processesSummary = ""
+state processesEmptyTitle = ""
+state processes = []
+state servicesNote = ""
+
+state softwareOpen = false
+state softwareSummary = ""
+state softwareAddedText = ""
+state softwarePip = false
+state packagesText = ""
+
+state evalsSubtitle = ""
+state evalsButtonTitle = ""
+state evalsEnabled = false
+
+state desktopInstalled = false
+state desktopOfferMode = "install"
+state desktopOfferSubtitle = ""
+state desktopOfferReady = false
+state desktopOfferBlockedNote = ""
+state desktopOfferSizeNote = ""
+
+state logFilter = ""
+state problemsOnly = false
+state sharingDiagnostics = false
+state activityLogText = ""
+
+func meterWidth(f) = max(6, round(100 * clamp(f, 0, 1)))
+
+func submitCommand() {
+    let cmd = trim(commandText)
+    if canRunCommand && cmd != "" {
+        commandText = ""
+        emit("runCommand", cmd)
+    }
+}
+
+func submitPackages() {
+    let raw = trim(packagesText)
+    if raw != "" {
+        packagesText = ""
+        emit("installSoftware", raw)
+    }
+}
+
+component UsageMeter(hasValue, fraction, percent, barColor) {
+    HStack(spacing: 8, alignment: .center) {
+        ZStack(alignment: .leading) {
+            Rect().frame(width: 100, height: 6).background(.surface).cornerRadius(3)
+            if hasValue {
+                Rect()
+                    .frame(width: meterWidth(fraction), height: 6)
+                    .background(fraction > 0.9 ? .meterRose : barColor)
+                    .cornerRadius(3)
+                    .animation(duration: 0.3, curve: "easeInOut")
+            }
+        }.frame(width: 100, height: 6)
+        Text(percent).font(.subheadline).color(.text).monospaced("digits").textAlign(.trailing).frame(width: 48)
+    }
+}
+
+component StepperPill(valueText, canDecrease, canIncrease, kind, label) {
+    HStack(spacing: 0, alignment: .center) {
+        Button {
+            ZStack(alignment: .center) {
+                Text("−").font(.subheadline).color(.text)
+            }.frame(width: 30, height: 26)
+        }.frame(width: 30, height: 26).opacity(canDecrease ? 1 : 0.35).disabled(!canDecrease)
+            .onTap { emit("stepResource", kind, -1) }
+            .accessibilityLabel("\(l10n("settingsRows.decrease")) \(label)")
+            .id("computer-\(kind)-decrease")
+        Text(valueText).font(.subheadline).color(.text).monospaced("digits").textAlign(.center).frame(width: 40)
+            .id("computer-\(kind)-value")
+        Button {
+            ZStack(alignment: .center) {
+                Text("+").font(.subheadline).color(.text)
+            }.frame(width: 30, height: 26)
+        }.frame(width: 30, height: 26).opacity(canIncrease ? 1 : 0.35).disabled(!canIncrease)
+            .onTap { emit("stepResource", kind, 1) }
+            .accessibilityLabel("\(l10n("settingsRows.increase")) \(label)")
+            .id("computer-\(kind)-increase")
+    }.frame(width: 100, height: 26).background(.surface).cornerRadius(13)
+}
+
+component SingleLineRow(title = "", subtitle = "", indented = false) {
+    HStack(spacing: 12, alignment: .center) {
+        if indented {
+            Spacer().frame(width: 26, height: 1)
+        }
+        VStack(spacing: 2, alignment: .leading) {
+            if title != "" {
+                Text(title).font(.body).color(.text).lineLimit(1)
+            }
+            if subtitle != "" {
+                Text(subtitle).font(.callout).color(.secondary)
+            }
+        }
+        Spacer()
+        content
+    }.padding(h: rowPadH, v: rowPadV).fillWidth()
+}
+
+component ComputerHeaderAndTabs(hasMoreActions, tabTitles, tabIndex) {
+    ZStack(alignment: .topTrailing) {
+        PageHeader(
+            icon: "icon:desktopcomputer:computer",
+            title: l10n("computerPage.computer"),
+            subtitle: l10n("computerPage.the.agent.s.own.linux.computer.watch.it")
+        )
+        VStack(spacing: 0) {
+            Button {
+                ZStack(alignment: .center) {
+                    Image("ellipsis").color(.accent).frame(width: 14, height: 14)
+                }.frame(width: 28, height: 28)
+            }.frame(width: 28, height: 28).background(.surface).cornerRadius(14)
+                .opacity(hasMoreActions ? 1 : 0.45).disabled(!hasMoreActions)
+                .onTap { emit("openMoreMenu") }
+                .accessibilityLabel(l10n("settingsRows.more"))
+                .id("computer-more")
+        }.padding(top: 28)
+    }.fillWidth()
+
+    HStack(spacing: 0, alignment: .center) {
+        Segments(titles: tabTitles, selected: tabIndex, compact: true)
+            .onChange { emit("selectTab", newValue) }
+            .accessibilityLabel(l10n("computerPage.computer"))
+            .id("computer-tabs")
+        Spacer()
+    }.fillWidth()
+}
+
+if tabIndex == 1 && desktopInstalled {
+    HStack(spacing: 0, alignment: .top) {
+        Spacer()
+        VStack(spacing: 0, alignment: .leading) {
+            ComputerHeaderAndTabs(hasMoreActions: hasMoreActions, tabTitles: tabTitles, tabIndex: tabIndex)
+            SectionGap(height: 12)
+            Media("desktop-view").fillWidth().grow(1).id("computer-desktop-media")
+        }.padding(top: 0, bottom: 20, leading: pageInset, trailing: pageInset).fillWidth().fillHeight().frame(maxWidth: pageMaxWidth + pageInset * 2)
+        Spacer()
+    }.fillWidth().fillHeight().background(.groupedBackground)
+} else if tabIndex == 2 {
+    let clearTitle = l10n("computerPage.clear")
+    let copyTitle = l10n("computerPage.copy")
+    let showInFinderTitle = l10n("computerPage.show.in.finder")
+    let shareDiagnosticsTitle = sharingDiagnostics ? l10n("computerPage.preparing") : l10n("computerPage.share.diagnostics")
+
+    HStack(spacing: 0, alignment: .top) {
+        Spacer()
+        VStack(spacing: 0, alignment: .leading) {
+            ComputerHeaderAndTabs(hasMoreActions: hasMoreActions, tabTitles: tabTitles, tabIndex: tabIndex)
+            SectionGap(height: 10)
+            SettingsCard {
+                HStack(spacing: 8, alignment: .center) {
+                    TextField(l10n("computerPage.filter.the.log"), text: $logFilter)
+                        .fillWidth()
+                        .onChange { emit("setLogFilter", newValue) }
+                        .accessibilityLabel(l10n("computerPage.filter.the.log"))
+                        .id("computer-activity-filter")
+                    if logFilter != "" || problemsOnly {
+                        SecondaryButton(title: clearTitle)
+                            .onTap { logFilter = ""; emit("clearLogFilter") }
+                            .accessibilityLabel(clearTitle)
+                            .id("computer-activity-clear")
+                    }
+                    SecondaryButton(title: copyTitle)
+                        .onTap { emit("copyLog") }
+                        .accessibilityLabel(copyTitle)
+                        .id("computer-activity-copy")
+                    SecondaryButton(title: showInFinderTitle)
+                        .onTap { emit("revealLog") }
+                        .accessibilityLabel(showInFinderTitle)
+                        .id("computer-activity-reveal")
+                    SecondaryButton(title: shareDiagnosticsTitle, enabled: !sharingDiagnostics)
+                        .onTap { emit("shareDiagnostics") }
+                        .accessibilityLabel(shareDiagnosticsTitle)
+                        .id("computer-activity-share")
+                }.padding(h: rowPadH, v: rowPadV).fillWidth()
+
+                RowDivider()
+                SettingsRow(title: l10n("computerPage.problems.only")) {
+                    Toggle(value: problemsOnly)
+                        .onChange { emit("setProblemsOnly", newValue) }
+                        .accessibilityLabel(l10n("computerPage.problems.only"))
+                        .id("computer-activity-problems-only")
+                }
+            }
+            SectionGap(height: 10)
+            Media("activity-log").fillWidth().grow(1).id("computer-activity-log")
+        }.padding(top: 0, bottom: 20, leading: pageInset, trailing: pageInset).fillWidth().fillHeight().frame(maxWidth: pageMaxWidth + pageInset * 2)
+        Spacer()
+    }.fillWidth().fillHeight().background(.groupedBackground)
+} else {
+SettingsPage {
+    let memoryTitle = l10n("computerPage.memory")
+    let diskTitle = l10n("computerPage.disk")
+    let clearTitle = l10n("computerPage.clear")
+    let runTitle = l10n("computerPage.run")
+    let stopTitle = l10n("computerPage.stop")
+    let installTitle = l10n("computerPage.install")
+    let expandedLabel = l10n("settingsRows.expanded")
+    let collapsedLabel = l10n("settingsRows.collapsed")
+
+    ComputerHeaderAndTabs(hasMoreActions: hasMoreActions, tabTitles: tabTitles, tabIndex: tabIndex)
+
+    if tabIndex == 0 {
+        if lockdown {
+            SectionGap(height: 8)
+            SettingsCard {
+                SettingsRow(
+                    icon: "icon:lock.shield.fill:violet",
+                    title: l10n("computerPage.lockdown.mode.is.on"),
+                    subtitle: lockdownSubtitle
+                ).id("computer-lockdown")
+            }
+        }
+
+        SectionCaption(text: l10n("computerPage.usage")).id("computer-usage-caption")
+        SettingsCard {
+            SettingsRow(icon: "icon:cpu.fill:mint", title: "CPU", subtitle: cpuDetail) {
+                UsageMeter(hasValue: hasUsageStats, fraction: cpuFraction, percent: cpuPercent, barColor: .meterMint)
+            }.id("computer-usage-cpu")
+            RowDivider(inset: 52)
+            SettingsRow(icon: "icon:memorychip.fill:violet", title: memoryTitle, subtitle: memoryDetail) {
+                UsageMeter(hasValue: hasUsageStats, fraction: memoryFraction, percent: memoryPercent, barColor: .meterViolet)
+            }.id("computer-usage-memory")
+            RowDivider(inset: 52)
+            SettingsRow(icon: "icon:internaldrive.fill:amber", title: diskTitle, subtitle: diskDetail) {
+                UsageMeter(hasValue: hasUsageStats, fraction: diskFraction, percent: diskPercent, barColor: .meterAmber)
+            }.id("computer-usage-disk")
+        }
+        if usageError != "" {
+            SectionError(text: usageError).id("computer-usage-error")
+        } else if usageNote != "" {
+            SectionNote(text: usageNote).id("computer-usage-note")
+        }
+
+        SectionGap(height: 8)
+        SettingsCard {
+            SettingsRow(
+                icon: "icon:slider.horizontal.3:mint",
+                title: l10n("computerPage.virtual.machine"),
+                subtitle: vmOpen ? vmSubtitle : vmSummary
+            ) {
+                Image("disclosure").frame(width: 14, height: 14).rotation(vmOpen ? 180 : 0).animation(0.2)
+            }.onTap { emit("toggleSection", "computer.vm") }
+                .accessibilityLabel(l10n("computerPage.virtual.machine"))
+                .accessibilityValue(vmOpen ? expandedLabel : collapsedLabel)
+                .id("computer-vm-header")
+
+            if vmOpen {
+                RowDivider(inset: 52)
+                SettingsRow(title: "CPUs", subtitle: cpuSubtitle, indented: true) {
+                    StepperPill(valueText: cpuValueText, canDecrease: canDecreaseCpus, canIncrease: canIncreaseCpus, kind: "cpus", label: "CPUs")
+                }.id("computer-vm-cpus")
+
+                RowDivider(inset: 52)
+                SettingsRow(title: memoryTitle, subtitle: memorySubtitle, indented: true) {
+                    StepperPill(valueText: memoryValueText, canDecrease: canDecreaseMemory, canIncrease: canIncreaseMemory, kind: "memory", label: memoryTitle)
+                }.id("computer-vm-memory")
+
+                RowDivider(inset: 52)
+                SettingsRow(title: diskTitle, subtitle: diskSubtitle, indented: true) {
+                    StepperPill(valueText: diskValueText, canDecrease: canDecreaseDisk, canIncrease: canIncreaseDisk, kind: "disk", label: diskTitle)
+                }.id("computer-vm-disk")
+
+                RowDivider(inset: 52)
+                SettingsRow(title: l10n("computerPage.storage"), subtitle: storageDetail, indented: true) {
+                    HStack(spacing: 8, alignment: .center) {
+                        if storageIsExternal {
+                            SecondaryButton(title: l10n("computerPage.use.this.mac"), enabled: !storageMoving)
+                                .onTap { emit("useThisMacStorage") }
+                                .accessibilityLabel(l10n("computerPage.use.this.mac"))
+                                .id("computer-storage-local")
+                        }
+                        SecondaryButton(title: l10n("computerPage.change"), enabled: !storageMoving)
+                            .onTap { emit("chooseStorage") }
+                            .accessibilityLabel(l10n("computerPage.change"))
+                            .id("computer-storage-change")
+                    }
+                }.id("computer-vm-storage")
+
+                if storageMoving {
+                    RowDivider(inset: 52)
+                    VStack(spacing: 0) {
+                        Progress(storageProgress).tint(.accent).fillWidth().animation(duration: 0.25, curve: "easeInOut")
+                            .id("computer-storage-progress")
+                    }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+                }
+
+                if resourcesDirty {
+                    RowDivider(inset: 52)
+                    HStack(spacing: 8, alignment: .center) {
+                        Spacer()
+                        SecondaryButton(title: l10n("computerPage.revert"))
+                            .onTap { emit("revertResources") }
+                            .accessibilityLabel(l10n("computerPage.revert"))
+                            .id("computer-resources-revert")
+                        PrimaryButton(title: l10n("computerPage.apply.restart"))
+                            .onTap { emit("applyResources") }
+                            .accessibilityLabel(l10n("computerPage.apply.restart"))
+                            .id("computer-resources-apply")
+                    }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth().id("computer-resources-actions")
+                }
+            }
+        }
+
+        if count(diskCopies) > 0 {
+            SectionCaption(text: l10n("computerPage.saved.disks")).id("computer-disk-copies-caption")
+            SettingsCard {
+                for copy, i in slice(diskCopies, 0, 50) key copy.id {
+                    VStack(spacing: 0, alignment: .leading) {
+                        if i > 0 {
+                            RowDivider(inset: 52)
+                        }
+                        SettingsRow(icon: "icon:externaldrive.fill:amber", title: copy.title, subtitle: copy.subtitle) {
+                            HStack(spacing: 8, alignment: .center) {
+                                if copy.canPutBack {
+                                    SecondaryButton(title: l10n("computerPage.put.back"), enabled: copy.putBackEnabled)
+                                        .onTap { emit("putBackDiskCopy", copy.id) }
+                                        .accessibilityLabel("\(l10n("computerPage.put.back")) \(copy.title)")
+                                        .id("computer-disk-putback-\(copy.id)")
+                                }
+                                DestructiveButton(title: l10n("computerPage.remove.disk"), enabled: copy.removeEnabled)
+                                    .onTap { emit("removeDiskCopy", copy.id) }
+                                    .accessibilityLabel("\(l10n("computerPage.remove.disk")) \(copy.title)")
+                                    .id("computer-disk-remove-\(copy.id)")
+                            }
+                        }.id("computer-disk-\(copy.id)")
+                    }.fillWidth()
+                }
+            }
+            SectionNote(text: l10n("computerPage.when.the.agent.s.computer.can.t.start.dictator")).id("computer-disk-copies-note")
+        }
+
+        SectionGap(height: 8)
+        SettingsCard {
+            SettingsRow(
+                icon: "icon:terminal.fill:gray",
+                title: l10n("computerPage.take.over"),
+                subtitle: l10n("computerPage.run.commands.in.the.vm.as.the.agent")
+            ) {
+                HStack(spacing: 8, alignment: .center) {
+                    if consoleOpen && consoleTranscript != "" {
+                        HStack(spacing: 0, alignment: .center) {
+                            SecondaryButton(title: clearTitle)
+                                .onTap { emit("clearConsole") }
+                                .accessibilityLabel(clearTitle)
+                                .id("computer-console-clear")
+                        }.onTap {}.pressOpacity(1)
+                    }
+                    Image("disclosure").frame(width: 14, height: 14).rotation(consoleOpen ? 180 : 0).animation(0.2)
+                }
+            }.onTap { emit("toggleSection", "computer.console") }
+                .accessibilityLabel(l10n("computerPage.take.over"))
+                .accessibilityValue(consoleOpen ? expandedLabel : collapsedLabel)
+                .id("computer-console-header")
+
+            if consoleOpen {
+                if consoleTranscript != "" {
+                    RowDivider(inset: 52)
+                    VStack(spacing: 0) {
+                        ScrollView(anchor: .bottom) {
+                            Text(consoleTranscript)
+                                .font(size: 11)
+                                .monospaced()
+                                .color(.text)
+                                .selectable()
+                                .fillWidth()
+                                .padding(h: 10, v: 10)
+                                .id("computer-console-log-text")
+                        }.frame(height: 220).fillWidth().background(.surface).cornerRadius(10)
+                            .id("computer-console-log")
+                    }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+                }
+
+                RowDivider(inset: 52)
+                HStack(spacing: 8, alignment: .center) {
+                    TextField(l10n("computerPage.command"), text: $commandText)
+                        .fillWidth()
+                        .onChange { emit("setCommandText", newValue) }
+                        .onTap { submitCommand() }
+                        .accessibilityLabel(l10n("computerPage.command"))
+                        .id("computer-console-input")
+                    SecondaryButton(title: runTitle, enabled: canRunCommand && trim(commandText) != "")
+                        .onTap { submitCommand() }
+                        .accessibilityLabel(runTitle)
+                        .id("computer-console-run")
+                }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+
+                RowDivider(inset: 52)
+                Wrap(spacing: 6) {
+                    for chip in slice(consoleSuggestions, 0, 10) key chip.id {
+                        Button {
+                            HStack(spacing: 5, alignment: .center) {
+                                Image("terminal").color(.secondary).frame(width: 11, height: 11)
+                                Text(chip.title).font(.callout).color(.text).lineLimit(1)
+                            }.padding(h: 10, v: 5)
+                        }.background(.surface).cornerRadius(12)
+                            .onTap { commandText = chip.title; emit("pickSuggestion", chip.title) }
+                            .accessibilityLabel(chip.title)
+                            .id("computer-suggestion-\(chip.id)")
+                    }
+                }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth().id("computer-console-suggestions")
+            }
+        }
+
+        SectionGap(height: 8)
+        SettingsCard {
+            SettingsRow(
+                icon: "icon:list.bullet.rectangle.fill:accent",
+                title: l10n("computerPage.running.now"),
+                subtitle: processesOpen ? "" : processesSummary
+            ) {
+                HStack(spacing: 8, alignment: .center) {
+                    if processesOpen {
+                        Text(l10n("computerPage.processes.byCPU")).font(.callout).color(.secondary)
+                    }
+                    Image("disclosure").frame(width: 14, height: 14).rotation(processesOpen ? 180 : 0).animation(0.2)
+                }
+            }.onTap { emit("toggleSection", "computer.processes") }
+                .accessibilityLabel(l10n("computerPage.running.now"))
+                .accessibilityValue(processesOpen ? expandedLabel : collapsedLabel)
+                .id("computer-processes-header")
+
+            if processesOpen {
+                if count(processes) == 0 {
+                    RowDivider(inset: 52)
+                    SettingsRow(title: processesEmptyTitle, indented: true).id("computer-processes-empty")
+                } else {
+                    for proc in slice(processes, 0, 12) key proc.id {
+                        VStack(spacing: 0, alignment: .leading) {
+                            RowDivider(inset: 52)
+                            SingleLineRow(title: proc.command, subtitle: proc.detail, indented: true) {
+                                if proc.stopping {
+                                    Spinner().id("computer-process-stopping-\(proc.pid)")
+                                } else {
+                                    SecondaryButton(title: stopTitle)
+                                        .onTap { emit("stopProcess", proc.pid) }
+                                        .accessibilityLabel("\(stopTitle) \(proc.command)")
+                                        .id("computer-process-stop-\(proc.pid)")
+                                }
+                            }.id("computer-process-\(proc.pid)")
+                        }.fillWidth()
+                    }
+                }
+            }
+        }
+        if processesOpen && servicesNote != "" {
+            SectionNote(text: servicesNote).id("computer-services-note")
+        }
+
+        SectionGap(height: 8)
+        SettingsCard {
+            SettingsRow(
+                icon: "icon:shippingbox.fill:violet",
+                title: l10n("computerPage.software"),
+                subtitle: softwareOpen ? l10n("computerPage.installed.into.the.vm.s.base.image.so") : softwareSummary
+            ) {
+                Image("disclosure").frame(width: 14, height: 14).rotation(softwareOpen ? 180 : 0).animation(0.2)
+            }.onTap { emit("toggleSection", "computer.software") }
+                .accessibilityLabel(l10n("computerPage.software"))
+                .accessibilityValue(softwareOpen ? expandedLabel : collapsedLabel)
+                .id("computer-software-header")
+
+            if softwareOpen {
+                if softwareAddedText != "" {
+                    RowDivider(inset: 52)
+                    SettingsRow(title: l10n("computerPage.added"), subtitle: softwareAddedText, indented: true)
+                        .id("computer-software-added")
+                }
+
+                RowDivider(inset: 52)
+                SettingsRow(title: l10n("computerPage.packages.from"), indented: true) {
+                    Segments(titles: ["Debian", "Python"], selected: softwarePip ? 1 : 0, compact: true)
+                        .onChange { emit("setSoftwarePip", newValue == 1) }
+                        .accessibilityLabel(l10n("computerPage.packages.from"))
+                        .id("computer-software-source")
+                }
+
+                RowDivider(inset: 52)
+                HStack(spacing: 8, alignment: .center) {
+                    TextField(
+                        softwarePip ? l10n("computerPage.e.g.yfinance.openai") : l10n("computerPage.e.g.nodejs.sqlite3"),
+                        text: $packagesText
+                    ).fillWidth()
+                        .onChange { emit("setPackagesText", newValue) }
+                        .onTap { submitPackages() }
+                        .accessibilityLabel(l10n("computerPage.software"))
+                        .id("computer-software-input")
+                    SecondaryButton(title: installTitle, enabled: trim(packagesText) != "")
+                        .onTap { submitPackages() }
+                        .accessibilityLabel(installTitle)
+                        .id("computer-software-install")
+                }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+            }
+        }
+        if softwareOpen {
+            SectionNote(text: l10n("computerPage.the.vm.restarts.once.the.agent.is.idle")).id("computer-software-note")
+        }
+
+        SectionGap(height: 8)
+        SettingsCard {
+            SettingsRow(
+                icon: "icon:checklist:violet",
+                title: l10n("computerPage.evaluations"),
+                subtitle: evalsSubtitle
+            ) {
+                SecondaryButton(title: evalsButtonTitle, enabled: evalsEnabled)
+                    .onTap { emit("runEvals") }
+                    .accessibilityLabel(evalsButtonTitle)
+                    .id("computer-evals-run")
+            }.id("computer-evals")
+        }
+    } else if tabIndex == 1 {
+        if !desktopInstalled {
+            SectionGap(height: 8)
+            SettingsCard {
+                SettingsRow(
+                    icon: "icon:display:accent",
+                    title: l10n("computerPage.give.the.agent.a.desktop"),
+                    subtitle: desktopOfferSubtitle
+                ) {
+                    if desktopOfferMode == "spinner" {
+                        Spinner().id("computer-desktop-spinner")
+                    } else if desktopOfferMode == "install" {
+                        PrimaryButton(title: l10n("computerPage.install.desktop"), enabled: desktopOfferReady)
+                            .onTap { emit("installDesktop") }
+                            .accessibilityLabel(l10n("computerPage.install.desktop"))
+                            .id("computer-desktop-install")
+                    }
+                }.id("computer-desktop-offer")
+            }
+
+            if desktopOfferBlockedNote != "" {
+                SectionNote(text: desktopOfferBlockedNote).id("computer-desktop-blocked")
+            }
+
+            SectionCaption(text: l10n("computerPage.what.you.get")).id("computer-desktop-features-caption")
+            SettingsCard {
+                SettingsRow(
+                    icon: "icon:eye.fill:mint",
+                    title: l10n("computerPage.watch.it.work"),
+                    subtitle: l10n("computerPage.see.every.page.and.app.the.agent.opens")
+                ).id("computer-desktop-watch")
+                RowDivider(inset: 52)
+                SettingsRow(
+                    icon: "icon:hand.point.up.left.fill:amber",
+                    title: l10n("computerPage.take.over"),
+                    subtitle: l10n("computerPage.log.in.solve.a.captcha.or.fix.something")
+                ).id("computer-desktop-takeover")
+                RowDivider(inset: 52)
+                SettingsRow(
+                    icon: "icon:safari.fill:accent",
+                    title: l10n("computerPage.real.browser"),
+                    subtitle: l10n("computerPage.chromium.for.sites.that.need.javascript.sign.ups")
+                ).id("computer-desktop-browser")
+                RowDivider(inset: 52)
+                SettingsRow(
+                    icon: "icon:lock.shield.fill:violet",
+                    title: l10n("computerPage.still.sandboxed"),
+                    subtitle: l10n("computerPage.everything.stays.inside.the.vm.away.from.your")
+                ).id("computer-desktop-sandbox")
+            }
+
+            SectionNote(text: desktopOfferSizeNote).id("computer-desktop-size")
+        }
+    }
+}
+}

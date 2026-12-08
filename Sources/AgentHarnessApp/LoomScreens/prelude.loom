@@ -1,0 +1,128 @@
+let pageInset = 20
+let pageMaxWidth = 720
+let cardRadius = 10
+let rowPadH = 14
+let rowPadV = 11
+
+component SettingsPage(embedded = false) {
+    if embedded {
+        VStack(spacing: 0, alignment: .leading) {
+            content
+        }.fillWidth().background(.groupedBackground).id("page-content")
+    } else {
+        ScrollView {
+            HStack(spacing: 0, alignment: .top) {
+                Spacer()
+                VStack(spacing: 0, alignment: .leading) {
+                    content
+                }.padding(top: 0, bottom: 28, leading: pageInset, trailing: pageInset).fillWidth().frame(maxWidth: pageMaxWidth + pageInset * 2).id("page-content")
+                Spacer()
+            }.fillWidth()
+        }.fillWidth().background(.groupedBackground)
+    }
+}
+
+component PageHeader(icon = "", title, subtitle = "") {
+    VStack(spacing: 4, alignment: .leading) {
+        HStack(spacing: 12, alignment: .center) {
+            if icon != "" {
+                Image(icon).frame(width: 28, height: 28).id("page-header-icon")
+            }
+            Text(title).font(.title).color(.text)
+            Spacer()
+        }.fillWidth()
+        if subtitle != "" {
+            Text(subtitle).font(.body).color(.secondary)
+        }
+    }.padding(top: 28, bottom: 14).fillWidth()
+}
+
+component SectionCaption(text) {
+    Text(text).font(.caption).color(.text).padding(top: 16, bottom: 6, leading: 4, trailing: 4)
+}
+
+component SectionNote(text) {
+    Text(text).font(.footnote).color(.secondary).padding(top: 6, bottom: 6, leading: 4, trailing: 4)
+}
+
+component SectionError(text) {
+    Text(text).font(.footnote).color(.red).padding(top: 6, bottom: 6, leading: 4, trailing: 4)
+}
+
+component SectionGap(height = 14) {
+    Spacer().frame(height: height)
+}
+
+component SettingsCard {
+    VStack(spacing: 0, alignment: .leading) {
+        content
+    }.fillWidth().background(.card).cornerRadius(cardRadius)
+}
+
+component RowDivider(inset = 14) {
+    Divider().padding(leading: inset)
+}
+
+component RowIcon(image) {
+    Image(image).frame(width: 26, height: 26)
+}
+
+component RowText(title, subtitle = "") {
+    VStack(spacing: 2, alignment: .leading) {
+        if title != "" {
+            Text(title).font(.body).color(.text)
+        }
+        if subtitle != "" {
+            Text(subtitle).font(.callout).color(.secondary)
+        }
+    }
+}
+
+component SettingsRow(icon = "", title = "", subtitle = "", indented = false) {
+    HStack(spacing: 12, alignment: .center) {
+        if icon != "" {
+            RowIcon(image: icon)
+        } else if indented {
+            Spacer().frame(width: 26, height: 1)
+        }
+        RowText(title: title, subtitle: subtitle)
+        Spacer()
+        content
+    }.padding(h: rowPadH, v: rowPadV).fillWidth()
+}
+
+component PrimaryButton(title, enabled = true) {
+    Button {
+        Text(title).font(.subheadline).color(.accentText).padding(h: 14, v: 5)
+    }.frame(minHeight: 26).background(.accent).cornerRadius(13).opacity(enabled ? 1 : 0.5).disabled(!enabled)
+}
+
+component SecondaryButton(title, enabled = true) {
+    Button {
+        Text(title).font(.subheadline).color(.text).padding(h: 14, v: 5)
+    }.frame(minHeight: 26).background(.surface).cornerRadius(13).opacity(enabled ? 1 : 0.5).disabled(!enabled)
+}
+
+component DestructiveButton(title, enabled = true) {
+    Button {
+        Text(title).font(.subheadline).color(.red).padding(h: 14, v: 5)
+    }.frame(minHeight: 26).background(.surface).cornerRadius(13).opacity(enabled ? 1 : 0.5).disabled(!enabled)
+}
+
+component DictatorMenuButton(title, enabled = true) {
+    Button {
+        HStack(spacing: 6, alignment: .center) {
+            Text(title).font(.subheadline).color(.text).lineLimit(1)
+            Image("disclosure").frame(width: 10, height: 10)
+        }.padding(h: 12, v: 5)
+    }.frame(minHeight: 26).background(.surface).cornerRadius(13).opacity(enabled ? 1 : 0.5).disabled(!enabled)
+}
+
+component GoogleSignInButton(title, enabled = true) {
+    Button {
+        HStack(spacing: 8, alignment: .center) {
+            Image("google-mark").frame(width: 15, height: 15)
+            Text(title).font(.subheadline).color(.text).lineLimit(1)
+        }.padding(h: 14, v: 5)
+    }.frame(minHeight: 28).background(.card).border(.separator, 1).cornerRadius(14).opacity(enabled ? 1 : 0.5).disabled(!enabled)
+}

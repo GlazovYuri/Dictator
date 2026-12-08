@@ -1,0 +1,201 @@
+state status = ""
+state detail = ""
+state statusColor = "#8e8e93"
+state busy = false
+state ready = false
+state working = false
+state headerLabel = "Dictator"
+state stats = []
+state groups = []
+state selectedIndex = -1
+state hoveredIndex = -1
+
+func isItemHighlighted(idx) = selectedIndex == idx || (selectedIndex < 0 && hoveredIndex == idx)
+
+func onItemHover(idx, isHovering) {
+    if isHovering {
+        hoveredIndex = idx
+        if selectedIndex >= 0 {
+            selectedIndex = -1
+            emit("clearSelection")
+        }
+    } else if hoveredIndex == idx {
+        hoveredIndex = -1
+    }
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    HStack(spacing: 0, alignment: .center) {
+        Media("status-brain")
+            .frame(width: 68, height: 68)
+            .padding(top: 2, bottom: 2, leading: 2, trailing: 0)
+            .id("status-brain")
+
+        VStack(spacing: 2, alignment: .leading) {
+            Text("Dictator")
+                .font(size: 14, weight: .medium)
+                .color(.text)
+                .lineLimit(1)
+                .id("status-title")
+
+            HStack(spacing: 5, alignment: .center) {
+                ZStack(alignment: .center) {
+                    if busy {
+                        Circle()
+                            .fill(statusColor)
+                            .opacity(0.28)
+                            .frame(width: 12, height: 12)
+                            .transition(.fade)
+                    }
+                    Circle()
+                        .fill(statusColor)
+                        .frame(width: 8, height: 8)
+                }
+                .frame(width: 12, height: 12)
+                .id("status-dot")
+
+                Text(status)
+                    .font(size: 12.5)
+                    .color(.text)
+                    .lineLimit(1)
+                    .contentTransition("fade")
+                    .id("status-text")
+            }
+
+            Text(detail)
+                .font(size: 11.5)
+                .color(.secondary)
+                .lineLimit(1)
+                .lineBreak(.middle)
+                .contentTransition("fade")
+                .id("status-detail")
+        }
+        .padding(leading: 2, trailing: 14)
+        .grow(1)
+        .fillWidth()
+    }
+    .frame(height: 72)
+    .fillWidth()
+    .accessibilityLabel(headerLabel)
+    .id("status-header")
+
+    if count(stats) > 0 {
+        HStack(spacing: 8, alignment: .center) {
+            for stat in slice(stats, 0, 6) key stat.id {
+                Button {
+                    ZStack(alignment: .center) {
+                        if isItemHighlighted(stat.index) {
+                            Rect()
+                                .fill(.text)
+                                .opacity(0.08)
+                                .fillWidth()
+                                .fillHeight()
+                                .cornerRadius(12)
+                        }
+                        VStack(spacing: 2, alignment: .center) {
+                            Text(stat.value)
+                                .fontSize(stat.valueSize)
+                                .fontWeight(.semibold)
+                                .monospaced("digits")
+                                .color(.text)
+                                .lineLimit(1)
+                                .textAlign(.center)
+                                .contentTransition("fade")
+                            Text(stat.caption)
+                                .font(size: 11)
+                                .color(.secondary)
+                                .lineLimit(1)
+                                .textAlign(.center)
+                        }
+                        .padding(h: 4)
+                        .fillWidth()
+                    }
+                    .frame(height: 54)
+                    .fillWidth()
+                }
+                .frame(height: 54)
+                .grow(1)
+                .fillWidth()
+                .background(.card)
+                .cornerRadius(12)
+                .onTap { emit("selectStat", stat.index) }
+                .onHover { onItemHover(stat.index, hovering) }
+                .accessibilityLabel(stat.accessibilityLabel)
+                .id("status-stat-\(stat.index)")
+            }
+        }
+        .padding(top: 0, bottom: 10, leading: 12, trailing: 12)
+        .fillWidth()
+    }
+
+    VStack(spacing: 0, alignment: .leading) {
+        for group, g in slice(groups, 0, 8) key group.id {
+            VStack(spacing: 0, alignment: .leading) {
+                if g > 0 {
+                    Spacer().frame(height: 8)
+                }
+                VStack(spacing: 0, alignment: .leading) {
+                    for item in slice(group.items, 0, 20) key item.id {
+                        Button {
+                            ZStack(alignment: .leading) {
+                                if item.enabled && isItemHighlighted(item.flatIndex) {
+                                    Rect()
+                                        .fill(.text)
+                                        .opacity(0.08)
+                                        .fillWidth()
+                                        .fillHeight()
+                                        .cornerRadius(9)
+                                }
+                                HStack(spacing: 10, alignment: .center) {
+                                    Image(item.icon).frame(width: 26, height: 26)
+                                    Text(item.title)
+                                        .font(size: 13)
+                                        .color(.text)
+                                        .lineLimit(1)
+                                        .grow(1)
+                                        .fillWidth()
+                                    if item.shortcut != "" {
+                                        Text(item.shortcut)
+                                            .font(size: 12)
+                                            .color(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                .padding(h: 10)
+                                .fillWidth()
+                                .opacity(item.enabled ? 1 : 0.4)
+                            }
+                            .frame(height: 36)
+                            .fillWidth()
+                        }
+                        .frame(height: 36)
+                        .fillWidth()
+                        .cornerRadius(9)
+                        .disabled(!item.enabled)
+                        .onTap {
+                            if item.enabled {
+                                emit("selectCommand", item.commandIndex)
+                            }
+                        }
+                        .onHover {
+                            if item.enabled {
+                                onItemHover(item.flatIndex, hovering)
+                            }
+                        }
+                        .accessibilityLabel(item.title)
+                        .id("status-cmd-\(item.role)")
+                    }
+                }
+                .padding(4)
+                .fillWidth()
+                .background(.card)
+                .cornerRadius(12)
+            }
+            .fillWidth()
+        }
+    }
+    .padding(top: 0, bottom: 12, leading: 12, trailing: 12)
+    .fillWidth()
+}
+.frame(width: 320)
+.background(.groupedBackground)

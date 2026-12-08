@@ -1,6 +1,6 @@
 import AppKit
 import HarnessCore
-import TGUIKit
+import QuartzCore
 
 @MainActor
 final class SetupRehearsal {
@@ -797,36 +797,5 @@ final class SetupRehearsal {
             lab.state.working = false
             lab.urgent = true
         }
-    }
-}
-
-enum SetupLabPage {
-    @MainActor
-    static func build(_ entries: inout SettingsEntries, _ lab: SetupRehearsal, _ invalidate: @escaping () -> Void) {
-        entries.header(L10n.tr("section.setup.lab"), L10n.tr("setupLab.the.first.setup.played.on.the.real.home"))
-        let playing = lab.playing
-        let status = playing ? L10n.tr("setupLab.playing.at", L10n.argument(SetupRehearsal.speedTitles[lab.speed])) : lab.finished ? L10n.tr("setupLab.finished") : L10n.tr("setupLab.paused")
-        entries.block([
-            SettingsRowSpec("lab.transport", [lab.clock, lab.stage, status, lab.speed] as [AnyHashable], icon: (playing ? "play.fill" : "pause.fill", SettingsColors.accent), title: "\(lab.clock) · \(lab.stage)", subtitle: status, titleLines: 1, bold: true, accessory: .group([
-                .choice(SetupRehearsal.speedTitles, selected: lab.speed, { lab.setSpeed($0) }),
-                .button(L10n.tr("setupLab.restart"), destructive: false, enabled: true, { lab.restart() }),
-                .primary(playing ? L10n.tr("setupLab.pause") : lab.finished ? L10n.tr("setupLab.play.again") : L10n.tr("setupLab.play"), enabled: true, { lab.toggle() })
-            ])),
-            SettingsRowSpec("lab.hands", lab.hands, icon: ("hand.tap.fill", SettingsColors.violet), title: L10n.tr("setupLab.do.steps.1.and.2.for.me"), subtitle: L10n.tr("setupLab.telegram.is.connected.at.0.12.and.the"), accessory: .toggle(lab.hands, enabled: true, { lab.setHands($0) }))
-        ])
-        entries.caption("lab.scenesCaption", L10n.tr("setupLab.jump.to.a.stage"))
-        entries.block([SettingsRowSpec("lab.scenes", 0, title: "", accessory: .chips(SetupRehearsal.Scene.allCases.map { scene in
-            SettingsChip(title: scene.title, symbol: scene.symbol, on: false, help: scene.help, toggle: { lab.jump(to: scene) })
-        }))])
-        entries.caption("lab.troublesCaption", L10n.tr("setupLab.something.goes.wrong"))
-        entries.block([SettingsRowSpec("lab.troubles", 0, title: "", accessory: .chips(SetupRehearsal.Trouble.allCases.map { trouble in
-            SettingsChip(title: trouble.title, symbol: trouble.symbol, on: false, help: trouble.help, toggle: { lab.raise(trouble) })
-        }))])
-        entries.caption("lab.homeCaption", L10n.tr("setupLab.home.as.a.new.user.sees.it"))
-        HomeSettingsPage.build(&entries, lab.controller, lab.home, { section, _ in
-            if section == .model {
-                lab.chooseModel()
-            }
-        }, invalidate)
     }
 }

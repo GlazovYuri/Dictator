@@ -1,0 +1,246 @@
+state accounts = []
+state showsMoreAccounts = false
+state showsAllAccounts = false
+state hiddenAccountsSubtitle = ""
+state accountErrors = []
+
+state formName = ""
+state formAddress = ""
+state formApiIndex = 0
+state formApiTitles = []
+state formSendsEffort = true
+state formModel = ""
+state formAutomaticContext = true
+state formContext = ""
+state formKey = ""
+
+state hasModelKey = false
+state hasModels = false
+state modelSubtitle = ""
+state hasModelAddressSuggestion = false
+state selectedModelTitle = ""
+state autoSpeed = true
+state isChatGPTProvider = false
+state priority = false
+state fastModelTitle = ""
+
+state internet = true
+state autoApprove = false
+state reviewReports = false
+state dailyLimitOver = false
+state dailyLimitSubtitle = ""
+state dailyLimitTitle = ""
+
+func toggleAccount(id, initialName, initialAddress, initialModel, initialContext) {
+    formName = initialName
+    formAddress = initialAddress
+    formModel = initialModel
+    formContext = initialContext
+    formKey = ""
+    emit("toggleAccount", id)
+}
+
+func submitCustom(id, working) {
+    if !working && trim(formAddress) != "" {
+        emit("saveCustomAccount", id, formName, formAddress, formModel, formContext, formKey)
+    }
+}
+
+func submitLocal(id, working) {
+    if !working && trim(formAddress) != "" {
+        emit("saveLocalAccount", id, trim(formAddress))
+    }
+}
+
+func submitKey(id, working) {
+    if !working && formKey != "" {
+        emit("saveKeyAccount", id, formKey)
+    }
+}
+
+SettingsPage {
+    let useTitle = l10n("modelPage.use")
+    let removeTitle = l10n("modelPage.remove")
+    let signInTitle = l10n("homePage.sign.in")
+
+    PageHeader(icon: "icon:cpu.fill:mint", title: l10n("homePage.model"), subtitle: l10n("modelPage.the.ai.the.agent.thinks.with.and.how"))
+
+    SectionCaption(text: l10n("modelPage.accounts.caption")).id("accountsCaption")
+    SettingsCard {
+        for item, i in slice(accounts, 0, 100) key item.id {
+            VStack(spacing: 0, alignment: .leading) {
+                if i > 0 {
+                    RowDivider(inset: 52)
+                }
+                SettingsRow(icon: item.icon, title: item.title, subtitle: item.subtitle) {
+                    if item.accessoryKind == "working" {
+                        Spinner().id("account-working-\(item.id)")
+                    } else if item.accessoryKind == "mark" {
+                        Image("mark:checkmark.circle.fill:mint").frame(width: 20, height: 20).accessibilityLabel(l10n("modelPage.in.use")).id("account-active-\(item.id)")
+                    } else if item.accessoryKind == "connected" {
+                        HStack(spacing: 8, alignment: .center) {
+                            SecondaryButton(title: useTitle).onTap { emit("useAccount", item.id) }.accessibilityLabel("\(useTitle) \(item.title)").id("account-use-\(item.id)")
+                            if item.isCustom {
+                                SecondaryButton(title: item.actionTitle).onTap { toggleAccount(item.id, item.initialName, item.initialAddress, item.initialModel, item.initialContext) }.accessibilityLabel("\(item.actionTitle) \(item.title)").id("account-edit-\(item.id)")
+                            }
+                            DestructiveButton(title: removeTitle).onTap { emit("removeAccount", item.id) }.accessibilityLabel("\(removeTitle) \(item.title)").id("account-remove-\(item.id)")
+                        }
+                    } else if item.accessoryKind == "signIn" {
+                        SecondaryButton(title: signInTitle).onTap { emit("useAccount", item.id) }.accessibilityLabel("\(signInTitle) \(item.title)").id("account-signin-\(item.id)")
+                    } else {
+                        SecondaryButton(title: item.actionTitle).onTap { toggleAccount(item.id, item.initialName, item.initialAddress, item.initialModel, item.initialContext) }.accessibilityLabel("\(item.actionTitle) \(item.title)").id("account-toggle-\(item.id)")
+                    }
+                }.id("account-\(item.id)")
+
+                if item.expanded {
+                    if item.isCustom {
+                        RowDivider(inset: 52)
+                        HStack(spacing: 8, alignment: .center) {
+                            TextField(l10n("modelPage.name.optional"), text: $formName).frame(width: 200).accessibilityLabel(l10n("modelPage.name.optional")).id("custom-name-\(item.id)")
+                            TextField(l10n("modelPage.address.like.https.api.example.com.v1"), text: $formAddress).fillWidth().accessibilityLabel(l10n("modelPage.address.like.https.api.example.com.v1")).id("custom-address-\(item.id)")
+                        }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+
+                        RowDivider(inset: 52)
+                        SettingsRow(title: l10n("modelPage.api"), indented: true) {
+                            Segments(titles: formApiTitles, selected: formApiIndex, compact: true).onChange { emit("setFormApi", newValue) }.accessibilityLabel(l10n("modelPage.api")).id("custom-api-\(item.id)")
+                        }
+
+                        RowDivider(inset: 52)
+                        SettingsRow(title: l10n("modelPage.sendEffort"), indented: true) {
+                            Toggle(value: formSendsEffort).onChange { emit("setFormSendsEffort", newValue) }.accessibilityLabel(l10n("modelPage.sendEffort")).id("custom-effort-\(item.id)")
+                        }
+
+                        RowDivider(inset: 52)
+                        HStack(spacing: 8, alignment: .center) {
+                            TextField(l10n("modelPage.model.empty.picks.the.first"), text: $formModel).fillWidth().accessibilityLabel(l10n("modelPage.model.empty.picks.the.first")).id("custom-model-\(item.id)")
+                        }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+
+                        RowDivider(inset: 52)
+                        SettingsRow(title: l10n("modelPage.context"), indented: true) {
+                            Segments(titles: item.contextModeTitles, selected: formAutomaticContext ? 0 : 1, compact: true).onChange { emit("setFormAutomaticContext", newValue == 0) }.accessibilityLabel(l10n("modelPage.context")).id("custom-context-mode-\(item.id)")
+                        }
+
+                        if !formAutomaticContext {
+                            RowDivider(inset: 52)
+                            HStack(spacing: 8, alignment: .center) {
+                                TextField(l10n("modelPage.context.tokens"), text: $formContext).fillWidth().accessibilityLabel(l10n("modelPage.context.tokens")).id("custom-context-tokens-\(item.id)")
+                            }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+                        }
+
+                        RowDivider(inset: 52)
+                        HStack(spacing: 8, alignment: .center) {
+                            TextField(item.keyPlaceholder, text: $formKey).secure().fillWidth().onTap { submitCustom(item.id, item.working) }.accessibilityLabel(item.keyPlaceholder).id("custom-key-\(item.id)")
+                            if item.hasKeyPage {
+                                SecondaryButton(title: item.keyPageTitle).onTap { emit("openKeyPage", item.id) }.accessibilityLabel(item.keyPageTitle).id("custom-link-\(item.id)")
+                            }
+                            SecondaryButton(title: l10n("modelPage.check.connect"), enabled: !item.working && trim(formAddress) != "").onTap { submitCustom(item.id, item.working) }.accessibilityLabel(l10n("modelPage.check.connect")).id("custom-connect-\(item.id)")
+                        }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+                    } else if item.isLocal {
+                        RowDivider(inset: 52)
+                        HStack(spacing: 8, alignment: .center) {
+                            TextField(l10n("modelPage.address"), text: $formAddress).fillWidth().onTap { submitLocal(item.id, item.working) }.accessibilityLabel(l10n("modelPage.address")).id("local-address-\(item.id)")
+                            if item.hasKeyPage {
+                                SecondaryButton(title: item.keyPageTitle).onTap { emit("openKeyPage", item.id) }.accessibilityLabel(item.keyPageTitle).id("local-link-\(item.id)")
+                            }
+                            SecondaryButton(title: l10n("homePage.connect"), enabled: !item.working && trim(formAddress) != "").onTap { submitLocal(item.id, item.working) }.accessibilityLabel(l10n("homePage.connect")).id("local-connect-\(item.id)")
+                        }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+                    } else {
+                        RowDivider(inset: 52)
+                        HStack(spacing: 8, alignment: .center) {
+                            TextField(item.keyPlaceholder, text: $formKey).secure().fillWidth().onTap { submitKey(item.id, item.working) }.accessibilityLabel(item.keyPlaceholder).id("key-input-\(item.id)")
+                            if item.hasKeyPage {
+                                SecondaryButton(title: item.keyPageTitle).onTap { emit("openKeyPage", item.id) }.accessibilityLabel(item.keyPageTitle).id("key-link-\(item.id)")
+                            }
+                            SecondaryButton(title: l10n("modelPage.check.connect"), enabled: !item.working && formKey != "").onTap { submitKey(item.id, item.working) }.accessibilityLabel(l10n("modelPage.check.connect")).id("key-connect-\(item.id)")
+                        }.padding(top: rowPadV, bottom: rowPadV, leading: 52, trailing: rowPadH).fillWidth()
+                    }
+                }
+            }.fillWidth()
+        }
+
+        if showsMoreAccounts {
+            if count(accounts) > 0 {
+                RowDivider(inset: 52)
+            }
+            SettingsRow(icon: showsAllAccounts ? "icon:chevron.up:gray" : "icon:plus:gray", title: showsAllAccounts ? l10n("modelPage.show.fewer") : l10n("modelPage.add.another.account"), subtitle: showsAllAccounts ? "" : hiddenAccountsSubtitle).onTap { emit("toggleShowAllAccounts") }.accessibilityLabel(showsAllAccounts ? l10n("modelPage.show.fewer") : l10n("modelPage.add.another.account")).id("moreAccounts")
+        }
+    }
+
+    for err in slice(accountErrors, 0, 50) key err.id {
+        SectionError(text: err.message).id("error-\(err.id)")
+    }
+    SectionNote(text: l10n("modelPage.connect.as.many.as.you.like.and.switch"))
+
+    if hasModelKey {
+        SectionCaption(text: l10n("homePage.model")).id("modelCaption")
+        SettingsCard {
+            if !hasModels {
+                SettingsRow(title: l10n("homePage.model"), subtitle: modelSubtitle) {
+                    HStack(spacing: 8, alignment: .center) {
+                        if hasModelAddressSuggestion {
+                            SecondaryButton(title: l10n("modelPage.use.this.address")).onTap { emit("useModelAddress") }.accessibilityLabel(l10n("modelPage.use.this.address")).id("useModelAddress")
+                        }
+                        SecondaryButton(title: l10n("modelPage.reload")).onTap { emit("reloadModels") }.accessibilityLabel(l10n("modelPage.reload")).id("reloadModels")
+                    }
+                }.id("model")
+            } else {
+                SettingsRow(title: l10n("homePage.model")) {
+                    HStack(spacing: 8, alignment: .center) {
+                        Text(selectedModelTitle).font(.body).color(.secondary)
+                        Image("mark:chevron.right:gray").frame(width: 8, height: 12)
+                    }
+                }.onTap { emit("pickModel") }.accessibilityLabel(l10n("homePage.model")).accessibilityValue(selectedModelTitle).id("model")
+            }
+
+            RowDivider()
+            SettingsRow(title: l10n("modelPage.automatic.speed"), subtitle: autoSpeed ? l10n("modelPage.short.questions.get.a.quick.answer.with.less") : l10n("modelPage.every.message.uses.the.model.above.with.its")) {
+                Toggle(value: autoSpeed).onChange { emit("setAutoSpeed", newValue) }.accessibilityLabel(l10n("modelPage.automatic.speed")).id("speed")
+            }
+
+            if isChatGPTProvider {
+                RowDivider()
+                SettingsRow(title: l10n("modelPage.priority.speed"), subtitle: priority ? l10n("modelPage.every.step.runs.about.a.quarter.faster.it") : l10n("modelPage.steps.run.at.the.plan.s.normal.speed")) {
+                    Toggle(value: priority).onChange { emit("setPriority", newValue) }.accessibilityLabel(l10n("modelPage.priority.speed")).id("priority")
+                }
+            }
+
+            if hasModels {
+                RowDivider()
+                SettingsRow(title: l10n("modelPage.fast.model")) {
+                    HStack(spacing: 8, alignment: .center) {
+                        Text(fastModelTitle).font(.body).color(.secondary)
+                        Image("mark:chevron.right:gray").frame(width: 8, height: 12)
+                    }
+                }.onTap { emit("pickFastModel") }.accessibilityLabel(l10n("modelPage.fast.model")).accessibilityValue(fastModelTitle).id("fastModel")
+            }
+        }
+        SectionNote(text: l10n("modelPage.a.new.model.applies.right.away.and.the"))
+    }
+
+    SectionCaption(text: l10n("modelPage.behavior")).id("behaviorCaption")
+    SettingsCard {
+        SettingsRow(icon: internet ? "icon:globe:accent" : "icon:network.slash:accent", title: l10n("modelPage.internet.access"), subtitle: internet ? l10n("modelPage.the.agent.can.browse.and.download.inside.its") : l10n("modelPage.the.vm.has.no.network.it.only.reaches")) {
+            Toggle(value: internet).onChange { emit("setInternet", newValue) }.accessibilityLabel(l10n("modelPage.internet.access")).id("internet")
+        }
+
+        RowDivider(inset: 52)
+        SettingsRow(icon: "icon:bolt.fill:amber", title: l10n("modelPage.run.commands.without.asking"), subtitle: autoApprove ? l10n("modelPage.any.command.runs.inside.the.vm.without.a") : l10n("modelPage.risky.commands.wait.for.approval.and.time.out")) {
+            Toggle(value: autoApprove).onChange { emit("setAutoApprove", newValue) }.accessibilityLabel(l10n("modelPage.run.commands.without.asking")).id("autoApprove")
+        }
+
+        RowDivider(inset: 52)
+        SettingsRow(icon: "icon:checkmark.seal.fill:mint", title: l10n("modelPage.review.background.reports"), subtitle: reviewReports ? l10n("modelPage.a.second.agent.checks.each.report.against.what") : l10n("modelPage.reports.go.to.telegram.as.the.agent.writes")) {
+            Toggle(value: reviewReports).onChange { emit("setReviewReports", newValue) }.accessibilityLabel(l10n("modelPage.review.background.reports")).id("reviewReports")
+        }
+
+        RowDivider(inset: 52)
+        SettingsRow(icon: dailyLimitOver ? "icon:gauge.with.dots.needle.67percent:rose" : "icon:gauge.with.dots.needle.67percent:violet", title: l10n("modelPage.daily.ai.requests"), subtitle: dailyLimitSubtitle) {
+            Button {
+                HStack(spacing: 6, alignment: .center) {
+                    Text(dailyLimitTitle).font(.subheadline).color(.text)
+                    Image("disclosure").frame(width: 10, height: 10)
+                }.padding(top: 5, bottom: 5, leading: 14, trailing: 12)
+            }.frame(minHeight: 26).background(.surface).cornerRadius(13).onTap { emit("openDailyLimitMenu") }.accessibilityLabel(l10n("modelPage.daily.ai.requests")).accessibilityValue(dailyLimitTitle).id("dailyLimit")
+        }
+    }
+}

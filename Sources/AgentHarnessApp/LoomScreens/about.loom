@@ -1,0 +1,33 @@
+state versionText = ""
+state details = []
+state copyTitle = ""
+state copiedTitle = ""
+state copied = false
+state okTitle = ""
+
+VStack(spacing: 0, alignment: .center) {
+    let activeCopyTitle = copied ? (copiedTitle != "" ? copiedTitle : l10n("dictationHUD.copied")) : (copyTitle != "" ? copyTitle : l10n("settingsAbout.copy.version.info"))
+    let activeOkTitle = okTitle != "" ? okTitle : l10n("pluginsPage.ok")
+
+    Image("appicon").frame(width: 96, height: 96).accessibilityLabel("Dictator").id("about-icon")
+    Spacer().frame(height: 14)
+    Text("Dictator").font(size: 18, weight: .bold).color(.text).textAlign(.center).id("about-title")
+    Spacer().frame(height: 4)
+    Text(versionText).font(size: 13).color(.muted).textAlign(.center).id("about-version")
+
+    if count(details) > 0 {
+        Spacer().frame(height: 8)
+        VStack(spacing: 2, alignment: .center) {
+            for item in slice(details, 0, 20) key item.id {
+                Text(item.text).font(size: 12).color(.secondary).textAlign(.center).id("about-detail-\(item.id)")
+            }
+        }.fillWidth()
+    }
+
+    Spacer()
+
+    HStack(spacing: 10, alignment: .center) {
+        SecondaryButton(title: activeCopyTitle).frame(height: 30).cornerRadius(15).onTap { emit("copy") }.accessibilityLabel(activeCopyTitle).id("about-copy")
+        PrimaryButton(title: activeOkTitle).frame(height: 30).cornerRadius(15).onTap { emit("close") }.accessibilityLabel(activeOkTitle).id("about-ok")
+    }
+}.padding(top: 34, bottom: 24, leading: 20, trailing: 20).fillWidth().fillHeight().background(.groupedBackground)

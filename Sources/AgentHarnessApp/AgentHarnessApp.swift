@@ -1,4 +1,3 @@
-import TGUIKit
 import AppKit
 import HarnessCore
 import SwiftUI
@@ -19,8 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @MainActor
     static func installPresentation() {
-        installLegacyPresentationAdapters()
-        SettingsMenuPresenter.install()
+        SettingsTheme.apply()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

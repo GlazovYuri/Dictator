@@ -1,5 +1,6 @@
 import AppKit
 import HarnessCore
+import LoomCore
 import XCTest
 @testable import AgentHarnessApp
 
@@ -10,17 +11,21 @@ final class SetupLabTests: XCTestCase {
         try SettingsPagesTests.prepareAssets()
     }
 
-    private func ids(_ lab: SetupRehearsal) -> [String] {
-        var entries = SettingsEntries()
-        SetupLabPage.build(&entries, lab) {}
-        return entries.list.compactMap { $0.stableId.base as? String }
+    private func homeState(_ lab: SetupRehearsal) -> [String: Value] {
+        let page = SetupLabLoomPage(rehearsal: lab, invalidate: {})
+        return page.homePage.makeState()
+    }
+
+    private func labState(_ lab: SetupRehearsal) -> [String: Value] {
+        let page = SetupLabLoomPage(rehearsal: lab, invalidate: {})
+        return page.makeState()
     }
 
     func testPlaysTheWholeSetup() {
         let lab = SetupRehearsal()
         let controller = lab.controller
         XCTAssertEqual(controller.phase, .notProvisioned)
-        XCTAssertTrue(ids(lab).contains("journey"))
+        XCTAssertEqual(homeState(lab)["showJourney"], .bool(true))
         lab.skip(4)
         XCTAssertEqual(controller.phase, .provisioning)
         XCTAssertEqual(controller.setup?[.download].state, .active)
@@ -35,18 +40,19 @@ final class SetupLabTests: XCTestCase {
         XCTAssertTrue(controller.isProvisioned)
         XCTAssertEqual(controller.phase, .starting)
         XCTAssertTrue(HomeSettingsPage.finishing(controller))
-        XCTAssertTrue(ids(lab).contains("journey"))
+        XCTAssertEqual(homeState(lab)["showJourney"], .bool(true))
         lab.skip(SetupRehearsal.boots)
         XCTAssertEqual(controller.phase, .ready)
         XCTAssertEqual(controller.setup?.isFinished, true)
         XCTAssertTrue(HomeSettingsPage.showsReady(controller))
         XCTAssertTrue(lab.finished)
-        XCTAssertTrue(ids(lab).contains("ready"))
-        XCTAssertFalse(ids(lab).contains("journey"))
+        let readyState = homeState(lab)
+        XCTAssertEqual(readyState["showReady"], .bool(true))
+        XCTAssertEqual(readyState["showJourney"], .bool(false))
         controller.dismissReadyTip(openTelegram: true)
         lab.pause()
         XCTAssertFalse(HomeSettingsPage.showsReady(controller))
-        XCTAssertFalse(ids(lab).contains("openAtLogin"), "the rehearsal must not show rows that change real settings")
+        XCTAssertEqual(homeState(lab)["showPresence"], .bool(false), "the rehearsal must not show rows that change real settings")
         lab.skip(5)
         XCTAssertTrue(controller.working)
         lab.skip(11)
@@ -104,7 +110,7 @@ final class SetupLabTests: XCTestCase {
         lab.skip(5)
         XCTAssertEqual(controller.phase, .failed)
         XCTAssertEqual(controller.setup?[.start].state, .failed)
-        XCTAssertTrue(ids(lab).contains("progressActions"))
+        XCTAssertEqual(homeState(lab)["progressFailed"], .bool(true))
         controller.retrySetup()
         lab.pause()
         XCTAssertEqual(controller.phase, .starting)
@@ -127,7 +133,7 @@ final class SetupLabTests: XCTestCase {
         lab.raise(.telegram)
         lab.pause()
         XCTAssertNotNil(controller.telegramAppProblem)
-        XCTAssertTrue(ids(lab).contains("problem"))
+        XCTAssertEqual(homeState(lab)["hasTelegramProblem"], .bool(true))
         lab.skip(15)
         XCTAssertFalse(controller.pairingRequested, "nothing asks Telegram while the wrong one is installed")
         controller.getTelegramForTeleharness()
@@ -139,7 +145,7 @@ final class SetupLabTests: XCTestCase {
         lab.raise(.signedOut)
         lab.pause()
         XCTAssertTrue(HomeSettingsPage.signedOut(controller))
-        XCTAssertTrue(ids(lab).contains("journey"))
+        XCTAssertEqual(homeState(lab)["showJourney"], .bool(true))
     }
 
     func testEverySceneBuildsItsPage() {
@@ -152,9 +158,13 @@ final class SetupLabTests: XCTestCase {
             lab.jump(to: scene)
             lab.pause()
             XCTAssertEqual(lab.clock, SetupTime.clock(scene.time), scene.rawValue)
-            let rows = ids(lab)
-            XCTAssertTrue(rows.contains("hero") && rows.contains("lab.transport"), scene.rawValue)
-            XCTAssertEqual(Set(rows).count, rows.count, "\(scene.rawValue): \(rows)")
+            let snapshot = labState(lab)
+            if case let .string(transportTitle)? = snapshot["transportTitle"] {
+                XCTAssertTrue(transportTitle.contains(lab.clock), "\(scene.rawValue): \(transportTitle)")
+            } else {
+                XCTFail("Expected transportTitle for \(scene.rawValue)")
+            }
+            XCTAssertNotNil(homeState(lab)["heroStatus"], scene.rawValue)
             seen[scene] = lab.stage
         }
         XCTAssertEqual(seen[.launch], "Waiting")
