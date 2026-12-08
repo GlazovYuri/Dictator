@@ -197,6 +197,7 @@ final class HarnessController {
         var model = ""
         var setupBlocked: String?
         var installedPlugins: Set<String> = []
+        var backgroundInstalls: [BackgroundInstall] = []
         var requestsToday = 0
         var message: String?
         var provisioned = false
@@ -227,6 +228,7 @@ final class HarnessController {
         update(\.model, state.model)
         update(\.setupBlocked, state.setupBlocked)
         update(\.installedPlugins, state.installedPlugins)
+        update(\.backgroundInstalls, state.backgroundInstalls)
         update(\.requestsToday, state.requestsToday)
         update(\.message, state.message)
         update(\.previewProvisioned, state.provisioned)
@@ -280,11 +282,7 @@ final class HarnessController {
             guard choice.always else {
                 return choice.allowed
             }
-            if choice.allowed, MacMCPServers.remembers(confirmation.script) {
-                harness?.macMCP.alwaysAllow(confirmation)
-            } else {
-                harness?.rememberedAnswers.remember(confirmation, allowed: choice.allowed)
-            }
+            harness?.rememberAnswer(confirmation, allowed: choice.allowed)
             return choice.allowed
         }
         harness?.onCredentialsChanged = { [weak self] in

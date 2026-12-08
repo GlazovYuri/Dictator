@@ -56,6 +56,7 @@ func submitQuestion() {
 
 SettingsPage {
     let installTitle = l10n("computerPage.install")
+    let retryTitle = l10n("homePage.try.again")
     let deepTitle = l10n("memoryPage.deep.memory")
     let usageTitle = l10n("memoryPage.learn.from.how.i.use.telegram")
     let forgetTitle = l10n("memoryPage.forget")
@@ -73,6 +74,8 @@ SettingsPage {
         SettingsRow(icon: "icon:brain:violet", title: deepTitle, subtitle: deepSubtitle) {
             if deepMode == "spinner" {
                 Spinner().id("deep-spinner")
+            } else if deepMode == "retry" {
+                SecondaryButton(title: retryTitle).onTap { emit("retryDeepMemoryInstall") }.accessibilityLabel(retryTitle).id("deep-retry")
             } else if deepMode == "install" {
                 SecondaryButton(title: installTitle, enabled: deepCanInstall).onTap { emit("setDeepMemory", true) }.accessibilityLabel(installTitle).id("deep-install")
             } else {

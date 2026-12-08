@@ -160,6 +160,7 @@ extension Harness {
 
             let proxy = ProxyServer(config: config, llmKey: nil, agentAPIKey: Harness.randomKey(), journal: journal, usageURL: nil)
             proxy.models = memoryModels
+            proxy.resolvesGuestNames = true
             if !defaults.isEmpty {
                 proxy.maintenanceScript = HarnessPlugins.setupScript(together: defaults)
             }
@@ -673,6 +674,9 @@ extension Harness {
             }
             link.toolEnded = { [weak integrity] _, _, id in
                 integrity?.persistDone(callId: id)
+            }
+            link.approvalRequested = { [weak self] key, approval in
+                self?.commandApproval(key: key, approval) ?? "deny"
             }
             integrity.helpers = { [weak self] in
                 ((try? self?.loadConfig())?.vmServers ?? []).map { [$0.command] + $0.args }
@@ -1377,6 +1381,7 @@ extension Harness {
             try FileManager.default.copyItem(at: target, to: paths.maintenanceDisk)
             let proxy = ProxyServer(config: config, llmKey: nil, agentAPIKey: Harness.randomKey(), journal: journal, usageURL: nil)
             proxy.models = memoryModels
+            proxy.resolvesGuestNames = true
             if plugins.contains(where: { $0.id == HarnessPlugins.memoryId }) {
                 memoryModels.start()
             }

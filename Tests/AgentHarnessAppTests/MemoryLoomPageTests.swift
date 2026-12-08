@@ -123,6 +123,42 @@ final class MemoryLoomPageTests: XCTestCase {
         }
     }
 
+    func testDeepMemoryBackgroundInstallShowsProgressThenRetry() throws {
+        var state = try previewState(named: "ready")
+        state.installedPlugins.remove(HarnessPlugins.memoryId)
+        var install = BackgroundInstall(id: HarnessPlugins.memoryId, name: "Deep Memory", detail: "downloading model")
+        state.backgroundInstalls = [install]
+        let controller = HarnessController.preview(state)
+        var retries = 0
+        var installs = 0
+        let page = MemoryLoomPage(controller: controller, invalidate: {})
+        page.retryBackgroundInstalls = { retries += 1 }
+        page.setDeepMemory = { _ in installs += 1 }
+        let view = try DictatorLoomPageView(page: page, frame: NSMakeRect(0, 0, 720, 600))
+        view.loomView.updateNow()
+
+        XCTAssertEqual(view.loomView.runtime.value(of: "deepMode"), .string("spinner"))
+        XCTAssertEqual(view.loomView.runtime.value(of: "deepSubtitle"), .string(L10n.tr("memoryPage.installing", L10n.argument("downloading model"))))
+        page.handle(event: "setDeepMemory", args: [.bool(true)])
+        page.handle(event: "retryDeepMemoryInstall", args: [])
+        XCTAssertEqual(installs, 0)
+        XCTAssertEqual(retries, 0)
+
+        install.failure = "the background install didn't start"
+        state.backgroundInstalls = [install]
+        controller.apply(state)
+        view.syncState()
+        view.loomView.updateNow()
+
+        XCTAssertEqual(view.loomView.runtime.value(of: "deepMode"), .string("retry"))
+        let reason = CoreL10n.diagnostic(install.failure!)
+        XCTAssertEqual(view.loomView.runtime.value(of: "deepSubtitle"), .string(reason.prefix(1).uppercased() + reason.dropFirst()))
+        page.handle(event: "setDeepMemory", args: [.bool(true)])
+        XCTAssertEqual(installs, 0)
+        page.handle(event: "retryDeepMemoryInstall", args: [])
+        XCTAssertEqual(retries, 1)
+    }
+
     func testSavedTabGroupingShowAllKindSelectionAndAddMemory() throws {
         let controller = HarnessController.preview(try previewState(named: "ready"))
         controller.memories = makeMemories(count: 10)

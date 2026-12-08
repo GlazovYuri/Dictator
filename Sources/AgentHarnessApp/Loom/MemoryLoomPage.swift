@@ -26,6 +26,7 @@ final class MemoryLoomPage: DictatorLoomPage {
     var forgetMemory: @MainActor (Int) -> Void
     var askMemory: @MainActor (String) -> Void
     var syncDeepMemoryNow: @MainActor () -> Void
+    var retryBackgroundInstalls: @MainActor () -> Void
     var clearMemory: @MainActor () -> Void
     var presentKindMenu: @MainActor ([String], Int, @escaping @MainActor (Int) -> Void) -> Void
 
@@ -49,6 +50,7 @@ final class MemoryLoomPage: DictatorLoomPage {
         self.forgetMemory = { [weak controller] in controller?.forgetMemory($0) }
         self.askMemory = { [weak controller] in controller?.askMemory($0) }
         self.syncDeepMemoryNow = { [weak controller] in controller?.syncDeepMemoryNow() }
+        self.retryBackgroundInstalls = { [weak controller] in controller?.retryBackgroundInstalls() }
         self.clearMemory = { [weak controller] in controller?.clearMemory() }
         self.presentKindMenu = { titles, selected, choose in
             let items = titles.enumerated().map { index, title in
@@ -188,11 +190,16 @@ final class MemoryLoomPage: DictatorLoomPage {
         case "setDeepMemory":
             guard let enabled = Self.boolArg(args.first) else { return }
             let mode = Self.deepMode(controller)
-            if mode == "spinner" { return }
+            if mode == "spinner" || mode == "retry" { return }
             if mode == "install" {
                 guard enabled, controller.installingPlugin == nil, controller.isProvisioned else { return }
             }
             setDeepMemory(enabled)
+            invalidate()
+
+        case "retryDeepMemoryInstall":
+            guard Self.deepMode(controller) == "retry" else { return }
+            retryBackgroundInstalls()
             invalidate()
 
         case "setLearnUsage":
@@ -312,9 +319,17 @@ final class MemoryLoomPage: DictatorLoomPage {
         !controller.askingMemory && !controller.clearingMemory && controller.deepStatus?.running == true
     }
 
+    private static func deepBackgroundInstall(_ controller: HarnessController) -> BackgroundInstall? {
+        guard !controller.deepMemoryInstalled else { return nil }
+        return controller.backgroundInstalls.first { $0.id == HarnessPlugins.memoryId }
+    }
+
     private static func deepMode(_ controller: HarnessController) -> String {
-        if controller.installingPlugin == HarnessPlugins.memoryId || controller.waitingToInstall == HarnessPlugins.memoryId {
+        if controller.installingPlugin == HarnessPlugins.memoryId || controller.waitingToInstall == HarnessPlugins.memoryId || deepBackgroundInstall(controller)?.isActive == true {
             return "spinner"
+        }
+        if deepBackgroundInstall(controller)?.failure != nil {
+            return "retry"
         }
         if !controller.deepMemoryInstalled {
             return "install"
@@ -339,6 +354,13 @@ final class MemoryLoomPage: DictatorLoomPage {
         }
         if controller.waitingToInstall == HarnessPlugins.memoryId {
             return L10n.tr("memoryPage.installs.as.soon.as.the.agent.finishes.what")
+        }
+        if let install = deepBackgroundInstall(controller) {
+            if let failure = install.failure {
+                let reason = CoreL10n.diagnostic(failure)
+                return reason.prefix(1).uppercased() + reason.dropFirst()
+            }
+            return L10n.tr("memoryPage.installing", L10n.argument(install.detail))
         }
         guard controller.deepMemoryInstalled else {
             return L10n.tr("memoryPage.not.installed.a.memory.engine.hindsight.in.the")

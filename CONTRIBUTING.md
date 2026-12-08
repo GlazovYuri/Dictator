@@ -110,6 +110,15 @@ Never let the agent:
 - reach secret chats or service notifications;
 - approve its own confirmation.
 
+With "Run commands without asking" off (`autoApprove`, always off in Lockdown), Hermes holds risky terminal commands
+for approval. Its API server can't send that prompt anywhere itself, so it puts an `approval.request` event in the
+streamed turn. `AgentLink` takes it out of the stream (it never reaches the activity feed) and hands it to
+`Harness.commandApproval`, which asks the user: the Telegram bot in place for a bot conversation, otherwise a card in
+the Telegram chat that asked, otherwise an alert on the Mac. The answer goes back to `POST /v1/runs/<run>/approval`
+(`once`, `session`/`always` for Always Allow outside Lockdown, or `deny`). A card nobody answers denies the command,
+and a conversation started by an incoming message or an evaluation chat is denied without asking. Tests:
+`AgentApprovalTests`.
+
 ## Telegram actions
 
 A call travels like this: Hermes calls `mcp__telegram__<action>`; `harness_mcp.py telegram` in the VM posts the
@@ -243,7 +252,17 @@ starts (a task, a file, a widget) is delivered to the right chat.
   posted only if the wake fails or stays silent. `unreported` keeps the report across restarts. Delegations have their
   own cap (`maxDelegations`) and depth limit (`maxDelegationDepth`).
 - The caller is identified from the calling session, not from what the model says; `from` is only a fallback.
-  Messages from other agents are framed as not coming from the user, and can't approve anything.
+  The asked agent sees who asks (`Your fellow agent "X" asks you:`, `The user's main assistant asks you:`), never
+  "the user". SOUL and `ASSISTANT.md` tell every agent that a teammate's request is a task within its role, so a
+  harmless question isn't refused for not coming from the user directly, and that no agent can approve anything for
+  the user.
+- Provenance follows the chain. A question that starts in a hook or automation run (`AppHooks.capsWrites`) is marked
+  "in an automatic run … which may pass on text written by someone other than the user", and so is every question
+  asked further down that chain (`TaskToolHandler.automaticKeys`) and every job delegated from it
+  (`BackgroundTasks.delegatedByAutomaticRun`). An agent asked that way answers but sends, changes, deletes, installs
+  or reveals nothing because it asked. Conversations started by incoming messages (hooks, watches) can't ask or
+  delegate at all (`InjectionGuard.othersAllowed`), and an asked agent inherits its asker's taint
+  (`InjectionGuard.inherit`), so its tools are gated as the asker's are.
 
 Live checks run against the real agent with `agent-harness eval --suite team`. Agents created from an evaluation
 chat are scratch agents: kept in memory only, hidden from Telegram, mapped to the read-only evaluation chat, and the
