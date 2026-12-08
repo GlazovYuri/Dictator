@@ -416,7 +416,7 @@ extension Harness {
             var detail: String?
             if provider.signIn {
                 connected = chatGPT.isSignedIn
-                detail = chatGPTAccount?.email
+                detail = chatGPTAccount.flatMap { $0.clientId.isEmpty ? nil : $0.email }
             } else if provider.isLocal {
                 connected = active || config.providerModels[provider.id] != nil
                 detail = active ? config.llmBaseURL : nil

@@ -883,6 +883,62 @@ final class ChatGPTAccountTests: XCTestCase {
         XCTAssertEqual(second["login_hint"], "a@b.c")
     }
 
+    func testDifferentAccountRequestsFreshRegistrationAndCancellationPreservesSavedAccount() throws {
+        let saved = signedIn(expiresIn: 600).signedOut
+        let store = MemoryChatGPTStore(saved)
+        let account = ChatGPTAccount(store: store) { _ in
+            XCTFail("Cancelled sign-in must not exchange a code")
+            return nil
+        }
+
+        let flow = account.beginSignIn(redirectURI: "http://127.0.0.1:1455/auth/callback", useDifferentAccount: true)
+        let query = ChatGPTLoopback.parse(query: flow.url.query ?? "")
+
+        XCTAssertEqual(query["client_id"], ChatGPTAccount.registrationClient)
+        XCTAssertEqual(query["agent_name_hint"], ChatGPTAccount.appName)
+        XCTAssertEqual(query["ext_agent_host_id"], saved.hostId)
+        XCTAssertEqual(query["state"], flow.state)
+        XCTAssertEqual(query["nonce"], flow.nonce)
+        XCTAssertEqual(query["code_challenge_method"], "S256")
+        XCTAssertNotNil(query["code_challenge"])
+        XCTAssertNil(query["login_hint"])
+        XCTAssertEqual(store.value, saved)
+
+        XCTAssertThrowsError(try account.completeSignIn(flow, callback: ["state": flow.state, "error": "access_denied"]).get())
+        XCTAssertEqual(store.value, saved)
+    }
+
+    func testDifferentAccountReplacesCredentialsOnlyWhenPlanUsageIsGranted() throws {
+        let key = try TestRSAKey()
+        let saved = signedIn(expiresIn: 600)
+        let store = MemoryChatGPTStore(saved)
+        var nonce = ""
+        var scope = "openid email"
+        let account = ChatGPTAccount(store: store) { request in
+            if request.url?.absoluteString == ChatGPTAccount.jwksURL {
+                return (200, key.jwks)
+            }
+            XCTAssertEqual(self.form(request)["client_id"], "oaiapp_second")
+            let token = key.sign(["iss": ChatGPTAccount.issuer, "aud": "oaiapp_second", "sub": "second-user", "email": "second@example.com", "nonce": nonce, "exp": Int(Date().timeIntervalSince1970) + 600])
+            return (200, try! JSONSerialization.data(withJSONObject: ["access_token": "second-access", "refresh_token": "second-refresh", "id_token": token, "expires_in": 3600, "scope": scope]))
+        }
+
+        let denied = account.beginSignIn(redirectURI: "http://127.0.0.1:1455/auth/callback", useDifferentAccount: true)
+        nonce = denied.nonce
+        XCTAssertThrowsError(try account.completeSignIn(denied, callback: ["state": denied.state, "code": "denied-code", "client_id": "oaiapp_second"]).get())
+        XCTAssertEqual(store.value, saved)
+
+        scope += " " + ChatGPTAccount.planScope
+        let allowed = account.beginSignIn(redirectURI: "http://127.0.0.1:1455/auth/callback", useDifferentAccount: true)
+        nonce = allowed.nonce
+        let result = try account.completeSignIn(allowed, callback: ["state": allowed.state, "code": "allowed-code", "client_id": "oaiapp_second"]).get()
+        XCTAssertEqual(result.clientId, "oaiapp_second")
+        XCTAssertEqual(result.hostId, saved.hostId)
+        XCTAssertEqual(result.email, "second@example.com")
+        XCTAssertTrue(result.canUsePlan)
+        XCTAssertEqual(store.value, result)
+    }
+
     func testSignInVerifiesTheIdTokenAndSavesPlanScope() throws {
         let key = try TestRSAKey()
         let store = MemoryChatGPTStore()

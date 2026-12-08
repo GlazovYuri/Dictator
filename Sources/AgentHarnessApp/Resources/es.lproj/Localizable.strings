@@ -620,8 +620,10 @@
 "modelPage.search.models" = "Buscar modelos";
 "modelPage.short.questions.get.a.quick.answer.with.less" = "Las preguntas cortas reciben respuestas rápidas con menos razonamiento; los trabajos grandes usan el modelo completo.";
 "modelPage.show.fewer" = "Mostrar menos";
+"modelPage.sign.in.as" = "Iniciar sesión como %1$@";
 "modelPage.signed.out.sign.in.again.to.bring.the" = "Sesión cerrada · vuelve a entrar para recuperar el agente · %1$@";
 "modelPage.steps.run.at.the.plan.s.normal.speed" = "Los pasos usan la velocidad normal del plan.";
+"modelPage.switch.chatgpt.account" = "Usar otra cuenta";
 "modelPage.the.agent.can.browse.and.download.inside.its" = "El agente puede navegar y descargar dentro de su MV.";
 "modelPage.the.agent.can.t.use.this.account.until" = "El agente no puede usar esta cuenta hasta que la añadas de nuevo.";
 "modelPage.the.ai.the.agent.thinks.with.and.how" = "La IA del agente y cómo puede trabajar.";

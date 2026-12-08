@@ -620,8 +620,10 @@
 "modelPage.search.models" = "Search models";
 "modelPage.short.questions.get.a.quick.answer.with.less" = "Short questions get a quick answer with less thinking; bigger jobs get the full model.";
 "modelPage.show.fewer" = "Show Fewer";
+"modelPage.sign.in.as" = "Sign in as %1$@";
 "modelPage.signed.out.sign.in.again.to.bring.the" = "Signed out · sign in again to bring the agent back · %1$@";
 "modelPage.steps.run.at.the.plan.s.normal.speed" = "Steps run at the plan's normal speed.";
+"modelPage.switch.chatgpt.account" = "Use another account";
 "modelPage.the.agent.can.browse.and.download.inside.its" = "The agent can browse and download inside its VM.";
 "modelPage.the.agent.can.t.use.this.account.until" = "The agent can't use this account until you add it again.";
 "modelPage.the.ai.the.agent.thinks.with.and.how" = "The AI the agent thinks with, and how it may work.";

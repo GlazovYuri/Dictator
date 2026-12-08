@@ -31,10 +31,10 @@ extension Harness {
         }
     }
 
-    public func connectChatGPT(model requested: String? = nil, pairing: Bool = false) -> (Int, [String: Any]) {
-        if !chatGPT.isSignedIn {
+    public func connectChatGPT(model requested: String? = nil, pairing: Bool = false, useDifferentAccount: Bool = false) -> (Int, [String: Any]) {
+        if useDifferentAccount || !chatGPT.isSignedIn {
             journal.log("chatgpt", "opening the ChatGPT sign-in in the browser")
-            if case let .failure(error) = chatGPTSignIn.run() {
+            if case let .failure(error) = chatGPTSignIn.run(useDifferentAccount: useDifferentAccount) {
                 journal.log("chatgpt", error.message)
                 return (400, ["error": error.message])
             }

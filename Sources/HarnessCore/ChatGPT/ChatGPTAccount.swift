@@ -380,11 +380,15 @@ public final class ChatGPTAccount {
         public let verifier: String
         public let redirectURI: String
         public let credentials: ChatGPTCredentials
+        fileprivate let replacingRegistration: Bool
     }
 
-    public func beginSignIn(redirectURI: String) -> Authorization {
+    public func beginSignIn(redirectURI: String, useDifferentAccount: Bool = false) -> Authorization {
         lock.lock()
         var credentials = store.load() ?? ChatGPTCredentials()
+        if useDifferentAccount {
+            credentials = ChatGPTCredentials(hostId: credentials.hostId)
+        }
         if credentials.hostId.isEmpty {
             credentials.hostId = ChatGPTCredentials.newHostId()
         }
@@ -413,7 +417,7 @@ public final class ChatGPTAccount {
         var components = URLComponents(string: ChatGPTAccount.authorizeURL)!
         components.queryItems = items
         components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-        return Authorization(url: components.url!, state: state, nonce: nonce, verifier: verifier, redirectURI: redirectURI, credentials: credentials)
+        return Authorization(url: components.url!, state: state, nonce: nonce, verifier: verifier, redirectURI: redirectURI, credentials: credentials, replacingRegistration: useDifferentAccount)
     }
 
     public func completeSignIn(_ authorization: Authorization, callback query: [String: String]) -> Result<ChatGPTCredentials, HarnessFailure> {
@@ -470,6 +474,9 @@ public final class ChatGPTAccount {
         credentials.refreshToken = refresh
         credentials.expiresAt = now().addingTimeInterval(TimeInterval((object["expires_in"] as? NSNumber)?.intValue ?? 3600))
         credentials.scopes = scopes
+        if authorization.replacingRegistration && !credentials.canUsePlan {
+            return .failure(HarnessFailure(CoreL10n.message("chatGPTAccount.chatgpt.plan.usage.isn.t.enabled.for.this")))
+        }
         lock.lock()
         defer { lock.unlock() }
         do {

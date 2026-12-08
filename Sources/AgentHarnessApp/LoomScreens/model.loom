@@ -61,7 +61,7 @@ func submitKey(id, working) {
 SettingsPage {
     let useTitle = l10n("modelPage.use")
     let removeTitle = l10n("modelPage.remove")
-    let signInTitle = l10n("homePage.sign.in")
+    let switchChatGPTTitle = l10n("modelPage.switch.chatgpt.account")
 
     PageHeader(icon: "icon:cpu.fill:mint", title: l10n("homePage.model"), subtitle: l10n("modelPage.the.ai.the.agent.thinks.with.and.how"))
 
@@ -86,7 +86,18 @@ SettingsPage {
                             DestructiveButton(title: removeTitle).onTap { emit("removeAccount", item.id) }.accessibilityLabel("\(removeTitle) \(item.title)").id("account-remove-\(item.id)")
                         }
                     } else if item.accessoryKind == "signIn" {
-                        SecondaryButton(title: signInTitle).onTap { emit("useAccount", item.id) }.accessibilityLabel("\(signInTitle) \(item.title)").id("account-signin-\(item.id)")
+                        HStack(spacing: 8, alignment: .center) {
+                            SecondaryButton(title: item.actionTitle)
+                                .onTap { emit("useAccount", item.id) }
+                                .accessibilityLabel("\(item.actionTitle) \(item.title)")
+                                .id("account-signin-\(item.id)")
+                            if item.canSwitchChatGPTAccount {
+                                SecondaryButton(title: switchChatGPTTitle)
+                                    .onTap { emit("switchChatGPTAccount") }
+                                    .accessibilityLabel(switchChatGPTTitle)
+                                    .id("account-switch-chatgpt")
+                            }
+                        }
                     } else {
                         SecondaryButton(title: item.actionTitle).onTap { toggleAccount(item.id, item.initialName, item.initialAddress, item.initialModel, item.initialContext) }.accessibilityLabel("\(item.actionTitle) \(item.title)").id("account-toggle-\(item.id)")
                     }

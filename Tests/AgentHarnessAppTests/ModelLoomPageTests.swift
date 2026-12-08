@@ -269,6 +269,53 @@ final class ModelLoomPageTests: XCTestCase {
         XCTAssertGreaterThan(invalidations, 0)
     }
 
+    func testSwitchChatGPTAccountRequiresASavedAccountAndDispatchesOnce() throws {
+        let provider = try XCTUnwrap(LLMProviders.provider(id: "chatgpt"))
+        var preview = HarnessController.PreviewState()
+        preview.accounts = [Harness.ModelAccount(provider: provider, connected: false, active: false, model: nil, detail: nil)]
+        let freshPage = ModelLoomPage(controller: HarnessController.preview(preview), invalidate: {})
+        var calls = 0
+        freshPage.switchChatGPTAccount = { _ in calls += 1 }
+        let freshView = try DictatorLoomPageView(page: freshPage)
+        freshView.layoutSubtreeIfNeeded()
+        freshView.loomView.updateNow()
+        XCTAssertEqual(accountField("canSwitchChatGPTAccount", for: "chatgpt", in: freshView), .bool(false))
+        XCTAssertEqual(accountField("actionTitle", for: "chatgpt", in: freshView), .string(L10n.tr("homePage.sign.in")))
+        freshPage.handle(event: "switchChatGPTAccount", args: [])
+        XCTAssertEqual(calls, 0)
+
+        preview.accounts = [Harness.ModelAccount(provider: provider, connected: false, active: false, model: nil, detail: "user@example.com")]
+        let page = ModelLoomPage(controller: HarnessController.preview(preview), invalidate: {})
+        var finish: ((String?) -> Void)?
+        page.switchChatGPTAccount = { done in
+            calls += 1
+            finish = done
+        }
+        let view = try DictatorLoomPageView(page: page)
+        view.layoutSubtreeIfNeeded()
+        view.loomView.updateNow()
+        XCTAssertEqual(accountField("canSwitchChatGPTAccount", for: "chatgpt", in: view), .bool(true))
+        XCTAssertEqual(accountField("actionTitle", for: "chatgpt", in: view), .string(L10n.tr("modelPage.sign.in.as", "user@example.com")))
+        var normalSignIns: [String] = []
+        page.useAccount = { provider, done in
+            normalSignIns.append(provider.id)
+            done(nil)
+        }
+        page.handle(event: "useAccount", args: [.string("chatgpt")])
+        XCTAssertEqual(normalSignIns, ["chatgpt"])
+        XCTAssertEqual(calls, 0)
+        page.handle(event: "switchChatGPTAccount", args: [])
+        page.handle(event: "switchChatGPTAccount", args: [])
+        view.syncState()
+        XCTAssertEqual(calls, 1)
+        XCTAssertEqual(accountField("canSwitchChatGPTAccount", for: "chatgpt", in: view), .bool(false))
+
+        try XCTUnwrap(finish)("Sign-in cancelled")
+        view.syncState()
+        XCTAssertEqual(accountField("canSwitchChatGPTAccount", for: "chatgpt", in: view), .bool(true))
+        XCTAssertEqual(errorMessage(for: "chatgpt", in: view), "Sign-in cancelled")
+    }
+
     func testModelAndBehaviorEventsInvokeExpectedActions() throws {
         var preview = HarnessController.PreviewState()
         preview.hasModelKey = true

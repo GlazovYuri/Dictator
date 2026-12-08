@@ -620,8 +620,10 @@
 "modelPage.search.models" = "Пошук моделей";
 "modelPage.short.questions.get.a.quick.answer.with.less" = "Короткі запитання отримують швидку відповідь із меншими роздумами, складні завдання — повну модель.";
 "modelPage.show.fewer" = "Згорнути";
+"modelPage.sign.in.as" = "Увійти як %1$@";
 "modelPage.signed.out.sign.in.again.to.bring.the" = "Вхід завершено · увійдіть знову, щоб повернути агента · %1$@";
 "modelPage.steps.run.at.the.plan.s.normal.speed" = "Кроки виконуються зі звичайною швидкістю тарифу.";
+"modelPage.switch.chatgpt.account" = "Увійти в інший обліковий запис";
 "modelPage.the.agent.can.browse.and.download.inside.its" = "Агент може відкривати сайти й завантажувати файли всередині ВМ.";
 "modelPage.the.agent.can.t.use.this.account.until" = "Агент не зможе використовувати цей обліковий запис, поки ви не додасте його знову.";
 "modelPage.the.ai.the.agent.thinks.with.and.how" = "ШІ агента й правила його роботи.";

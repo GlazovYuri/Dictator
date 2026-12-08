@@ -1391,6 +1391,23 @@ final class HarnessController {
         }
     }
 
+    func switchChatGPTAccount(completion: @escaping (String?) -> Void) {
+        guard let harness else {
+            completion(L10n.tr("homePage.try.again"))
+            return
+        }
+        DispatchQueue.global().async {
+            let (status, body) = harness.connectChatGPT(useDifferentAccount: true)
+            DispatchQueue.main.async {
+                self.refreshChatGPT()
+                if status == 200 {
+                    self.loadModels()
+                }
+                completion(status == 200 ? nil : body["error"] as? String ?? L10n.tr("homePage.try.again"))
+            }
+        }
+    }
+
     func removeAccount(_ id: String) {
         guard let harness else { return }
         DispatchQueue.global().async {

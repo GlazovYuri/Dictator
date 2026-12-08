@@ -20,6 +20,7 @@ final class ModelLoomPage: DictatorLoomPage {
     var presentDailyLimitMenu: ([Int], Int, @escaping (Int) -> Void) -> Void
 
     var useAccount: (LLMProvider, @escaping (String?) -> Void) -> Void
+    var switchChatGPTAccount: (@escaping (String?) -> Void) -> Void
     var removeAccount: (String) -> Void
     var refreshAccounts: () -> Void
     var saveCredentials: (LLMProvider, String, String, @escaping (String?) -> Void) -> Void
@@ -77,6 +78,9 @@ final class ModelLoomPage: DictatorLoomPage {
         self.useAccount = { [weak controller] provider, completion in
             controller?.useAccount(provider, completion: completion)
         }
+        self.switchChatGPTAccount = { [weak controller] completion in
+            controller?.switchChatGPTAccount(completion: completion)
+        }
         self.removeAccount = { [weak controller] id in
             controller?.removeAccount(id)
         }
@@ -132,7 +136,7 @@ final class ModelLoomPage: DictatorLoomPage {
             let provider = account.provider
             let isExpanded = state.expanded == provider.id
             let isWorking = state.working.contains(provider.id)
-            let pinned = account.active || account.connected || isExpanded || isWorking || state.errors[provider.id] != nil
+            let pinned = account.active || account.connected || Self.rememberedChatGPTEmail(account) != nil || isExpanded || isWorking || state.errors[provider.id] != nil
             if !recommends, !state.showsAll, !pinned {
                 hidden.append(provider.title)
                 continue
@@ -192,6 +196,7 @@ final class ModelLoomPage: DictatorLoomPage {
                 "connected": .bool(account.connected),
                 "expanded": .bool(isExpanded),
                 "working": .bool(isWorking),
+                "canSwitchChatGPTAccount": .bool(Self.rememberedChatGPTEmail(account) != nil && !isWorking),
                 "hasKeyPage": .bool(hasKeyPage),
                 "keyPageTitle": .string(keyPageTitle),
                 "keyPlaceholder": .string(keyPlaceholder),
@@ -304,6 +309,16 @@ final class ModelLoomPage: DictatorLoomPage {
             let provider = account.provider
             run(id) { [weak self] done in
                 self?.useAccount(provider, done)
+            }
+
+        case "switchChatGPTAccount":
+            guard let account = controller.accounts.first(where: { $0.provider.signIn }),
+                  Self.rememberedChatGPTEmail(account) != nil,
+                  !state.working.contains(account.provider.id) else {
+                return
+            }
+            run(account.provider.id) { [weak self] done in
+                self?.switchChatGPTAccount(done)
             }
 
         case "removeAccount":
@@ -582,6 +597,11 @@ final class ModelLoomPage: DictatorLoomPage {
         value == UsageCounter.unlimited ? L10n.tr("modelPage.unlimited") : value.formatted()
     }
 
+    private static func rememberedChatGPTEmail(_ account: Harness.ModelAccount) -> String? {
+        guard account.provider.signIn, !account.connected, let email = account.detail, !email.isEmpty else { return nil }
+        return email
+    }
+
     private static func accessory(_ account: Harness.ModelAccount, open: Bool, working: Bool) -> (kind: String, actionTitle: String) {
         let provider = account.provider
         if working {
@@ -597,7 +617,10 @@ final class ModelLoomPage: DictatorLoomPage {
             return ("connected", open ? L10n.tr("hUDLabView.cancel") : L10n.tr("modelPage.edit"))
         }
         if provider.signIn {
-            return ("signIn", L10n.tr("homePage.sign.in"))
+            let title = rememberedChatGPTEmail(account).map {
+                L10n.tr("modelPage.sign.in.as", L10n.argument($0))
+            } ?? L10n.tr("homePage.sign.in")
+            return ("signIn", title)
         }
         let title = open
             ? L10n.tr("hUDLabView.cancel")

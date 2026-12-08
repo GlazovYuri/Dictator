@@ -127,7 +127,7 @@ public final class ChatGPTSignIn {
         lock.unlock()
     }
 
-    public func run(timeout: TimeInterval = ChatGPTSignIn.timeout) -> Result<ChatGPTCredentials, HarnessFailure> {
+    public func run(timeout: TimeInterval = ChatGPTSignIn.timeout, useDifferentAccount: Bool = false) -> Result<ChatGPTCredentials, HarnessFailure> {
         lock.lock()
         guard !running else {
             lock.unlock()
@@ -148,7 +148,7 @@ public final class ChatGPTSignIn {
         } catch {
             return .failure(HarnessFailure(error))
         }
-        let authorization = account.beginSignIn(redirectURI: loopback.redirectURI)
+        let authorization = account.beginSignIn(redirectURI: loopback.redirectURI, useDifferentAccount: useDifferentAccount)
         lock.lock()
         pending = authorization.url
         lock.unlock()

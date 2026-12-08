@@ -620,8 +620,10 @@
 "modelPage.search.models" = "جستجوی مدل‌ها";
 "modelPage.short.questions.get.a.quick.answer.with.less" = "پرسش‌های کوتاه با فکر کمتر سریع پاسخ می‌گیرند؛ کارهای بزرگ از مدل کامل استفاده می‌کنند.";
 "modelPage.show.fewer" = "نمایش کمتر";
+"modelPage.sign.in.as" = "ورود به‌عنوان %1$@";
 "modelPage.signed.out.sign.in.again.to.bring.the" = "خارج شده · برای بازگشت عامل دوباره وارد شوید · %1$@";
 "modelPage.steps.run.at.the.plan.s.normal.speed" = "گام‌ها با سرعت معمول اشتراک اجرا می‌شوند.";
+"modelPage.switch.chatgpt.account" = "استفاده از حساب دیگر";
 "modelPage.the.agent.can.browse.and.download.inside.its" = "عامل می‌تواند در ماشین مجازی وب‌گردی و دریافت کند.";
 "modelPage.the.agent.can.t.use.this.account.until" = "عامل تا زمان افزودن دوبارهٔ این حساب نمی‌تواند از آن استفاده کند.";
 "modelPage.the.ai.the.agent.thinks.with.and.how" = "هوش مصنوعی عامل و شیوهٔ مجاز کار آن.";
