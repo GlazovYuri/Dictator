@@ -1,4 +1,5 @@
 state accounts = []
+state modelPageRTL = false
 state showsMoreAccounts = false
 state showsAllAccounts = false
 state hiddenAccountsSubtitle = ""
@@ -58,6 +59,20 @@ func submitKey(id, working) {
     }
 }
 
+component SignInAccountButton(item) {
+    SecondaryButton(title: item.visualActionTitle)
+        .onTap { emit("useAccount", item.id) }
+        .accessibilityLabel("\(item.actionTitle) \(item.title)")
+        .id("account-signin-\(item.id)")
+}
+
+component AnotherChatGPTAccountButton(title) {
+    SecondaryButton(title: title)
+        .onTap { emit("switchChatGPTAccount") }
+        .accessibilityLabel(title)
+        .id("account-switch-chatgpt")
+}
+
 SettingsPage {
     let useTitle = l10n("modelPage.use")
     let removeTitle = l10n("modelPage.remove")
@@ -86,17 +101,24 @@ SettingsPage {
                             DestructiveButton(title: removeTitle).onTap { emit("removeAccount", item.id) }.accessibilityLabel("\(removeTitle) \(item.title)").id("account-remove-\(item.id)")
                         }
                     } else if item.accessoryKind == "signIn" {
-                        HStack(spacing: 8, alignment: .center) {
-                            SecondaryButton(title: item.actionTitle)
-                                .onTap { emit("useAccount", item.id) }
-                                .accessibilityLabel("\(item.actionTitle) \(item.title)")
-                                .id("account-signin-\(item.id)")
-                            if item.canSwitchChatGPTAccount {
-                                SecondaryButton(title: switchChatGPTTitle)
-                                    .onTap { emit("switchChatGPTAccount") }
-                                    .accessibilityLabel(switchChatGPTTitle)
-                                    .id("account-switch-chatgpt")
+                        if item.canSwitchChatGPTAccount {
+                            ViewThatFits {
+                                HStack(spacing: 8, alignment: .center) {
+                                    if modelPageRTL {
+                                        AnotherChatGPTAccountButton(title: switchChatGPTTitle)
+                                        SignInAccountButton(item: item)
+                                    } else {
+                                        SignInAccountButton(item: item)
+                                        AnotherChatGPTAccountButton(title: switchChatGPTTitle)
+                                    }
+                                }
+                                VStack(spacing: 6, alignment: .center) {
+                                    SignInAccountButton(item: item)
+                                    AnotherChatGPTAccountButton(title: switchChatGPTTitle)
+                                }
                             }
+                        } else {
+                            SignInAccountButton(item: item)
                         }
                     } else {
                         SecondaryButton(title: item.actionTitle).onTap { toggleAccount(item.id, item.initialName, item.initialAddress, item.initialModel, item.initialContext) }.accessibilityLabel("\(item.actionTitle) \(item.title)").id("account-toggle-\(item.id)")

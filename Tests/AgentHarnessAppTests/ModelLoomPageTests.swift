@@ -1,7 +1,7 @@
 import AppKit
 import HarnessCore
 import LoomCore
-import LoomUI
+@_spi(LoomTools) import LoomUI
 import XCTest
 @testable import AgentHarnessApp
 
@@ -281,30 +281,33 @@ final class ModelLoomPageTests: XCTestCase {
         freshView.loomView.updateNow()
         XCTAssertEqual(accountField("canSwitchChatGPTAccount", for: "chatgpt", in: freshView), .bool(false))
         XCTAssertEqual(accountField("actionTitle", for: "chatgpt", in: freshView), .string(L10n.tr("homePage.sign.in")))
+        XCTAssertNotNil(freshView.loomView.findTappable("account-signin-chatgpt"))
+        XCTAssertNil(freshView.loomView.findTappable("account-switch-chatgpt"))
         freshPage.handle(event: "switchChatGPTAccount", args: [])
         XCTAssertEqual(calls, 0)
 
-        preview.accounts = [Harness.ModelAccount(provider: provider, connected: false, active: false, model: nil, detail: "user@example.com")]
+        preview.accounts = [Harness.ModelAccount(provider: provider, connected: false, active: false, model: nil, detail: "long-testing-email-address@example.com")]
         let page = ModelLoomPage(controller: HarnessController.preview(preview), invalidate: {})
         var finish: ((String?) -> Void)?
         page.switchChatGPTAccount = { done in
             calls += 1
             finish = done
         }
-        let view = try DictatorLoomPageView(page: page)
+        let view = try DictatorLoomPageView(page: page, frame: NSMakeRect(0, 0, 880 - SettingsSidebarLoomView.width, 600))
         view.layoutSubtreeIfNeeded()
         view.loomView.updateNow()
         XCTAssertEqual(accountField("canSwitchChatGPTAccount", for: "chatgpt", in: view), .bool(true))
-        XCTAssertEqual(accountField("actionTitle", for: "chatgpt", in: view), .string(L10n.tr("modelPage.sign.in.as", "user@example.com")))
+        XCTAssertEqual(accountField("actionTitle", for: "chatgpt", in: view), .string(L10n.tr("modelPage.sign.in.as", "long-testing-email-address@example.com")))
         var normalSignIns: [String] = []
         page.useAccount = { provider, done in
             normalSignIns.append(provider.id)
             done(nil)
         }
-        page.handle(event: "useAccount", args: [.string("chatgpt")])
+        XCTAssertNotEqual(accountField("visualActionTitle", for: "chatgpt", in: view), accountField("actionTitle", for: "chatgpt", in: view))
+        view.loomView.tap(try XCTUnwrap(view.loomView.findTappable("account-signin-chatgpt")))
         XCTAssertEqual(normalSignIns, ["chatgpt"])
         XCTAssertEqual(calls, 0)
-        page.handle(event: "switchChatGPTAccount", args: [])
+        view.loomView.tap(try XCTUnwrap(view.loomView.findTappable("account-switch-chatgpt")))
         page.handle(event: "switchChatGPTAccount", args: [])
         view.syncState()
         XCTAssertEqual(calls, 1)

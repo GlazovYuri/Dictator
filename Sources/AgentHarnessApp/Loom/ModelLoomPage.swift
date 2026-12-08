@@ -191,6 +191,10 @@ final class ModelLoomPage: DictatorLoomPage {
                 "subtitle": .string(subtitle),
                 "accessoryKind": .string(accessoryKind),
                 "actionTitle": .string(actionTitle),
+                "visualActionTitle": .string(Self.rememberedChatGPTEmail(account).map {
+                    let display = $0.count <= 26 ? $0 : "\($0.prefix(10))…\($0.suffix(14))"
+                    return L10n.tr("modelPage.sign.in.as", L10n.argument(display))
+                } ?? actionTitle),
                 "isCustom": .bool(provider.isCustom),
                 "isLocal": .bool(provider.isLocal),
                 "connected": .bool(account.connected),
@@ -246,6 +250,7 @@ final class ModelLoomPage: DictatorLoomPage {
 
         var values: [String: Value] = [
             "accounts": .list(accountRecords),
+            "modelPageRTL": .bool(SettingsTheme.isRTL),
             "showsMoreAccounts": .bool(showsMoreAccounts),
             "showsAllAccounts": .bool(state.showsAll),
             "hiddenAccountsSubtitle": .string(hidden.joined(separator: ", ")),
