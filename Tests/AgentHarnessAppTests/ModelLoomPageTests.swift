@@ -307,8 +307,11 @@ final class ModelLoomPageTests: XCTestCase {
         view.loomView.tap(try XCTUnwrap(view.loomView.findTappable("account-signin-chatgpt")))
         XCTAssertEqual(normalSignIns, ["chatgpt"])
         XCTAssertEqual(calls, 0)
-        view.loomView.tap(try XCTUnwrap(view.loomView.findTappable("account-switch-chatgpt")))
-        page.handle(event: "switchChatGPTAccount", args: [])
+        let switchButton = try XCTUnwrap(view.loomView.findTappable("account-switch-chatgpt"))
+        view.loomView.tap(switchButton)
+        XCTAssertEqual(calls, 1)
+        XCTAssertNotNil(finish)
+        view.loomView.tap(switchButton)
         view.syncState()
         XCTAssertEqual(calls, 1)
         XCTAssertEqual(accountField("canSwitchChatGPTAccount", for: "chatgpt", in: view), .bool(false))
@@ -317,6 +320,40 @@ final class ModelLoomPageTests: XCTestCase {
         view.syncState()
         XCTAssertEqual(accountField("canSwitchChatGPTAccount", for: "chatgpt", in: view), .bool(true))
         XCTAssertEqual(errorMessage(for: "chatgpt", in: view), "Sign-in cancelled")
+    }
+
+    func testRememberedChatGPTButtonsStackWhenTheyDoNotFitSideBySide() throws {
+        let provider = try XCTUnwrap(LLMProviders.provider(id: "chatgpt"))
+        var preview = HarnessController.PreviewState()
+        preview.accounts = [Harness.ModelAccount(provider: provider, connected: false, active: false, model: nil, detail: "long-testing-email-address@example.com")]
+        let page = ModelLoomPage(controller: HarnessController.preview(preview), invalidate: {})
+
+        for (width, stacked) in [(360.0, true), (780.0, false)] {
+            let view = try DictatorLoomPageView(page: page, frame: NSMakeRect(0, 0, width, 600))
+            view.layoutSubtreeIfNeeded()
+            view.loomView.updateNow()
+            let tree = view.loomView.agentTree(limit: 200)
+            func buttonFrame(_ id: String) throws -> CGRect {
+                let node = try XCTUnwrap(tree.first { $0["id"] as? String == id })
+                let frame = try XCTUnwrap(node["frame"] as? [Int])
+                XCTAssertEqual(frame.count, 4)
+                return CGRect(x: frame[0], y: frame[1], width: frame[2], height: frame[3])
+            }
+            let signIn = try buttonFrame("account-signin-chatgpt")
+            let other = try buttonFrame("account-switch-chatgpt")
+            for button in [signIn, other] {
+                XCTAssertGreaterThan(button.width, 0)
+                XCTAssertGreaterThan(button.height, 0)
+                XCTAssertGreaterThanOrEqual(button.minX, 0)
+                XCTAssertLessThanOrEqual(button.maxX, width)
+            }
+            XCTAssertFalse(signIn.intersects(other))
+            if stacked {
+                XCTAssertLessThanOrEqual(signIn.maxY, other.minY)
+            } else {
+                XCTAssertEqual(signIn.midY, other.midY, accuracy: 1, "card: \(String(describing: view.loomView.runtime.value(of: "modelAccountsSize"))), minimum for actions: \(String(describing: accountField("chatGPTActionsMinWidth", for: "chatgpt", in: view)))")
+            }
+        }
     }
 
     func testModelAndBehaviorEventsInvokeExpectedActions() throws {

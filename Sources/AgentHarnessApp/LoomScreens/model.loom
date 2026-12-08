@@ -1,5 +1,6 @@
 state accounts = []
 state modelPageRTL = false
+state modelAccountsSize = ["width": 0, "height": 0]
 state showsMoreAccounts = false
 state showsAllAccounts = false
 state hiddenAccountsSubtitle = ""
@@ -77,6 +78,7 @@ SettingsPage {
     let useTitle = l10n("modelPage.use")
     let removeTitle = l10n("modelPage.remove")
     let switchChatGPTTitle = l10n("modelPage.switch.chatgpt.account")
+    let chatGPTAccountLabelSpace = 250
 
     PageHeader(icon: "icon:cpu.fill:mint", title: l10n("homePage.model"), subtitle: l10n("modelPage.the.ai.the.agent.thinks.with.and.how"))
 
@@ -102,7 +104,7 @@ SettingsPage {
                         }
                     } else if item.accessoryKind == "signIn" {
                         if item.canSwitchChatGPTAccount {
-                            ViewThatFits {
+                            if modelAccountsSize.width >= item.chatGPTActionsMinWidth + chatGPTAccountLabelSpace {
                                 HStack(spacing: 8, alignment: .center) {
                                     if modelPageRTL {
                                         AnotherChatGPTAccountButton(title: switchChatGPTTitle)
@@ -111,7 +113,8 @@ SettingsPage {
                                         SignInAccountButton(item: item)
                                         AnotherChatGPTAccountButton(title: switchChatGPTTitle)
                                     }
-                                }
+                                }.frame(width: item.chatGPTActionsMinWidth)
+                            } else {
                                 VStack(spacing: 6, alignment: .center) {
                                     SignInAccountButton(item: item)
                                     AnotherChatGPTAccountButton(title: switchChatGPTTitle)
@@ -197,7 +200,7 @@ SettingsPage {
             }
             SettingsRow(icon: showsAllAccounts ? "icon:chevron.up:gray" : "icon:plus:gray", title: showsAllAccounts ? l10n("modelPage.show.fewer") : l10n("modelPage.add.another.account"), subtitle: showsAllAccounts ? "" : hiddenAccountsSubtitle).onTap { emit("toggleShowAllAccounts") }.accessibilityLabel(showsAllAccounts ? l10n("modelPage.show.fewer") : l10n("modelPage.add.another.account")).id("moreAccounts")
         }
-    }
+    }.geometry($modelAccountsSize)
 
     for err in slice(accountErrors, 0, 50) key err.id {
         SectionError(text: err.message).id("error-\(err.id)")

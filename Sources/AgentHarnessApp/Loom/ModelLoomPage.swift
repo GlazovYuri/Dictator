@@ -184,6 +184,13 @@ final class ModelLoomPage: DictatorLoomPage {
             let initialModel = provider.isCustom ? (account.model ?? provider.defaultModel) : ""
             let initialContext = account.endpoint?.contextLength.map(String.init) ?? ""
 
+            let email = Self.rememberedChatGPTEmail(account)
+            let visualActionTitle = email.map {
+                let display = $0.count <= 26 ? $0 : "\($0.prefix(10))…\($0.suffix(14))"
+                return L10n.tr("modelPage.sign.in.as", L10n.argument(display))
+            } ?? actionTitle
+            let chatGPTActionsMinWidth = email == nil ? 0 : Self.chatGPTActionsMinWidth(visualActionTitle)
+
             accountRecords.append(.record([
                 "id": .string(provider.id),
                 "icon": .string(Self.iconToken(for: provider)),
@@ -191,10 +198,8 @@ final class ModelLoomPage: DictatorLoomPage {
                 "subtitle": .string(subtitle),
                 "accessoryKind": .string(accessoryKind),
                 "actionTitle": .string(actionTitle),
-                "visualActionTitle": .string(Self.rememberedChatGPTEmail(account).map {
-                    let display = $0.count <= 26 ? $0 : "\($0.prefix(10))…\($0.suffix(14))"
-                    return L10n.tr("modelPage.sign.in.as", L10n.argument(display))
-                } ?? actionTitle),
+                "visualActionTitle": .string(visualActionTitle),
+                "chatGPTActionsMinWidth": .double(chatGPTActionsMinWidth),
                 "isCustom": .bool(provider.isCustom),
                 "isLocal": .bool(provider.isLocal),
                 "connected": .bool(account.connected),
@@ -600,6 +605,14 @@ final class ModelLoomPage: DictatorLoomPage {
 
     private static func dailyLimitTitle(_ value: Int) -> String {
         value == UsageCounter.unlimited ? L10n.tr("modelPage.unlimited") : value.formatted()
+    }
+
+    private static func chatGPTActionsMinWidth(_ signInTitle: String) -> Double {
+        let font = NSFont.systemFont(ofSize: 12.5, weight: .medium)
+        let otherTitle = L10n.tr("modelPage.switch.chatgpt.account")
+        return [signInTitle, otherTitle].reduce(8.0) { width, title in
+            width + ceil((title as NSString).size(withAttributes: [.font: font]).width) + 32
+        }
     }
 
     private static func rememberedChatGPTEmail(_ account: Harness.ModelAccount) -> String? {
