@@ -4,6 +4,8 @@ state groups = []
 state searchResults = []
 state monochrome = false
 state hoveredRowID = ""
+state selectionSlides = false
+state selectionY = -1
 
 state statusTitle = ""
 state statusSubtitle = ""
@@ -22,6 +24,8 @@ func onRowHover(rowID, isHovering) {
         hoveredRowID = ""
     }
 }
+
+func selectionSpring(slides) = slides ? ["stiffness": 330, "damping": 30, "mass": 1] : 0
 
 func clearQuery() {
     query = ""
@@ -60,6 +64,38 @@ component SidebarBadgePill(value, selected) {
     .frame(minWidth: 18, height: 18)
     .background(selected ? (monochrome ? .accentText : "white@0.28") : (monochrome ? .accent : .red))
     .cornerRadius(9)
+}
+
+component SidebarGroupTitle(title, selected) {
+    Text(title)
+        .font(size: 11.5, weight: .medium)
+        .color(selected ? "accentText@0.55" : .secondary)
+        .lineLimit(1)
+        .padding(top: 12, bottom: 4, leading: 8, trailing: 8)
+        .fillWidth()
+}
+
+component SidebarRowContent(item, selected, iconID) {
+    HStack(spacing: 8, alignment: .center) {
+        if item.icon != "" {
+            Image(selected ? item.selectedIcon : item.icon)
+                .frame(width: 22, height: 22)
+                .id(iconID)
+        }
+        Text(item.title)
+            .font(size: 13, weight: .medium)
+            .color(selected ? .accentText : .text)
+            .lineLimit(1)
+            .grow(1)
+            .fillWidth()
+        if item.badge > 0 {
+            SidebarBadgePill(value: item.badge, selected: selected)
+                .id(iconID != "" ? "sidebar-badge-\(item.id)" : "")
+        }
+    }
+    .padding(h: 8)
+    .frame(height: 34)
+    .fillWidth()
 }
 
 VStack(spacing: 0, alignment: .leading) {
@@ -155,52 +191,66 @@ VStack(spacing: 0, alignment: .leading) {
                     .fillWidth()
                 }
             } else {
-                VStack(spacing: 0, alignment: .leading) {
-                    for group in groups key group.id {
-                        VStack(spacing: 2, alignment: .leading) {
-                            if group.title != "" {
-                                Text(group.title)
-                                    .font(size: 11.5, weight: .medium)
-                                    .color(.secondary)
-                                    .lineLimit(1)
-                                    .padding(top: 12, bottom: 4, leading: 8, trailing: 8)
-                                    .fillWidth()
-                                    .id("sidebar-group-\(group.id)")
-                            }
-                            for item in group.items key item.id {
-                                Button {
-                                    HStack(spacing: 8, alignment: .center) {
-                                        if item.icon != "" {
-                                            Image(item.icon).frame(width: 22, height: 22)
-                                        }
-                                        Text(item.title)
-                                            .font(size: 13, weight: .medium)
-                                            .color(item.selected ? .accentText : .text)
-                                            .lineLimit(1)
-                                            .grow(1)
-                                            .fillWidth()
-                                        if item.badge > 0 {
-                                            SidebarBadgePill(value: item.badge, selected: item.selected)
-                                                .id("sidebar-badge-\(item.id)")
-                                        }
+                ZStack(alignment: .topLeading) {
+                    VStack(spacing: 0, alignment: .leading) {
+                        for group in groups key group.id {
+                            VStack(spacing: 2, alignment: .leading) {
+                                if group.title != "" {
+                                    SidebarGroupTitle(title: group.title, selected: false)
+                                        .id("sidebar-group-\(group.id)")
+                                }
+                                for item in group.items key item.id {
+                                    Button {
+                                        SidebarRowContent(item: item, selected: false, iconID: "sidebar-icon-\(item.id)")
+                                            .background(!item.selected && hoveredRowID == item.id ? "text@0.06" : .clear)
+                                            .cornerRadius(8)
                                     }
-                                    .padding(h: 8)
                                     .frame(height: 34)
                                     .fillWidth()
-                                    .background(item.selected ? .accent : (hoveredRowID == item.id ? "text@0.06" : .clear))
                                     .cornerRadius(8)
+                                    .onTap { emit("selectSection", item.id) }
+                                    .onHover { onRowHover(item.id, hovering) }
+                                    .accessibilityLabel(item.badge > 0 ? "\(item.title), \(item.badge)" : item.title)
+                                    .accessibilitySelected(item.selected)
+                                    .id("sidebar-section-\(item.id)")
                                 }
-                                .frame(height: 34)
-                                .fillWidth()
-                                .cornerRadius(8)
-                                .onTap { emit("selectSection", item.id) }
-                                .onHover { onRowHover(item.id, hovering) }
-                                .accessibilityLabel(item.badge > 0 ? "\(item.title), \(item.badge)" : item.title)
-                                .accessibilitySelected(item.selected)
-                                .id("sidebar-section-\(item.id)")
                             }
+                            .fillWidth()
+                        }
+                    }
+                    .fillWidth()
+                    .id("sidebar-rows")
+
+                    if selectionY >= 0 {
+                        ZStack(alignment: .topLeading) {
+                            VStack(spacing: 0, alignment: .leading) {
+                                for group in groups key group.id {
+                                    VStack(spacing: 2, alignment: .leading) {
+                                        if group.title != "" {
+                                            SidebarGroupTitle(title: group.title, selected: true)
+                                        }
+                                        for item in group.items key item.id {
+                                            SidebarRowContent(item: item, selected: true, iconID: "")
+                                        }
+                                    }
+                                    .fillWidth()
+                                }
+                            }
+                            .fillWidth()
+                            .offset(y: -selectionY)
+                            .animation(selectionSpring(selectionSlides))
+                            .id("sidebar-selection-content")
                         }
                         .fillWidth()
+                        .frame(height: 34)
+                        .background(.accent)
+                        .cornerRadius(8)
+                        .clip()
+                        .offset(y: selectionY)
+                        .animation(selectionSpring(selectionSlides))
+                        .hitThrough()
+                        .accessibility(role: "none")
+                        .id("sidebar-selection")
                     }
                 }
                 .padding(h: 10, v: 2)

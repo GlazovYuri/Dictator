@@ -8,14 +8,14 @@ component SettingsPage(embedded = false) {
     if embedded {
         VStack(spacing: 0, alignment: .leading) {
             content
-        }.fillWidth().background(.groupedBackground)
+        }.fillWidth().background(.groupedBackground).id("page-content")
     } else {
         ScrollView {
             HStack(spacing: 0, alignment: .top) {
                 Spacer()
                 VStack(spacing: 0, alignment: .leading) {
                     content
-                }.padding(top: 0, bottom: 28, leading: pageInset, trailing: pageInset).fillWidth().frame(maxWidth: pageMaxWidth + pageInset * 2)
+                }.padding(top: 0, bottom: 28, leading: pageInset, trailing: pageInset).fillWidth().frame(maxWidth: pageMaxWidth + pageInset * 2).id("page-content")
                 Spacer()
             }.fillWidth()
         }.fillWidth().background(.groupedBackground)
@@ -26,7 +26,7 @@ component PageHeader(icon = "", title, subtitle = "") {
     VStack(spacing: 4, alignment: .leading) {
         HStack(spacing: 12, alignment: .center) {
             if icon != "" {
-                Image(icon).frame(width: 28, height: 28)
+                Image(icon).frame(width: 28, height: 28).id("page-header-icon")
             }
             Text(title).font(.title).color(.text)
             Spacer()

@@ -249,9 +249,32 @@ private final class SettingsRootView: NSView {
             } else {
                 addSubview(view)
             }
-            SettingsMotion.appear(view)
+            if !(view is DictatorLoomPageView) {
+                SettingsMotion.appear(view)
+            }
         }
         needsLayout = true
+    }
+
+    func capturePage() -> CGImage? {
+        return DictatorPageMotion.capture(contentFrame, in: self)
+    }
+
+    func sidebarIcon(_ section: Section) -> NSRect? {
+        return sidebarView.iconFrame(for: section).map { convert($0, from: sidebarView) }
+    }
+
+    func turnPage(from snapshot: CGImage?, icon source: NSRect?, forward: Bool) {
+        let travel: CGFloat = forward ? 1 : -1
+        if let snapshot {
+            let ghost = DictatorPageGhost(frame: contentFrame, image: snapshot)
+            addSubview(ghost, positioned: .above, relativeTo: hosted ?? contentBackdrop)
+            DictatorPageMotion.leave(ghost, travel: travel)
+        }
+        if let hosted {
+            DictatorPageMotion.cascade(hosted, from: 14 * travel)
+        }
+        DictatorPageMotion.flyIcon(in: self, from: source, to: hosted)
     }
 
     func showToast(_ text: String?, dismiss: @escaping () -> Void) {
@@ -406,6 +429,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private let root: SettingsRootView
     private let controller: HarnessController
     private var section: Section = .overview
+    private var switched: CFTimeInterval = 0
     private let memory = MemoryPageState()
     private let telegramPage = TelegramPageState()
     private lazy var telegramActivity = TelegramActivityFeed(urls: (controller.harness?.paths ?? HarnessPaths()).telegramActivityLogs)
@@ -724,6 +748,13 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         if section == .model {
             model.key = ""
         }
+        let order = Section.groups.flatMap(\.1)
+        let forward = (order.firstIndex(of: target) ?? 0) >= (order.firstIndex(of: section) ?? 0)
+        let now = CACurrentMediaTime()
+        let rapid = now - switched < 0.25
+        switched = now
+        let snapshot = rapid ? nil : root.capturePage()
+        let source = rapid ? nil : root.sidebarIcon(target)
         section = target
         if target == .plugins, controller.pluginsTab == "forYou" {
             plugins.tab = .forYou
@@ -733,6 +764,10 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         root.setHosted(hostedView(for: target))
         reload()
         root.layoutSubtreeIfNeeded()
+        if !rapid {
+            loomPageView?.loomView.updateNow()
+            root.turnPage(from: snapshot, icon: source, forward: forward)
+        }
         root.displayIfNeeded()
         DispatchQueue.main.async { [weak self] in
             guard let self, self.section == target else { return }

@@ -132,6 +132,7 @@ final class SettingsSidebarLoomTests: XCTestCase {
         var foundOverviewIcon: String?
         var foundModelSelected: Bool?
         var foundModelIcon: String?
+        var foundModelSelectedIcon: String?
         for groupValue in updatedGroups {
             guard case let .record(groupRecord) = groupValue,
                   case let .list(items)? = groupRecord.dictionary["items"] else { continue }
@@ -148,13 +149,16 @@ final class SettingsSidebarLoomTests: XCTestCase {
                         foundModelSelected = selected
                     }
                     foundModelIcon = item.dictionary["icon"]?.asString
+                    foundModelSelectedIcon = item.dictionary["selectedIcon"]?.asString
                 }
             }
         }
         XCTAssertEqual(foundOverviewSelected, false)
         XCTAssertEqual(foundOverviewIcon, SettingsSidebarLoomView.iconName(for: .overview, selected: false))
         XCTAssertEqual(foundModelSelected, true)
-        XCTAssertEqual(foundModelIcon, SettingsSidebarLoomView.iconName(for: .model, selected: true))
+        // Rows always draw unselected; the selection pill draws the selected icon.
+        XCTAssertEqual(foundModelIcon, SettingsSidebarLoomView.iconName(for: .model, selected: false))
+        XCTAssertEqual(foundModelSelectedIcon, SettingsSidebarLoomView.iconName(for: .model, selected: true))
     }
 
     // MARK: - Search Filtering & Result Emission
@@ -349,5 +353,163 @@ final class SettingsSidebarLoomTests: XCTestCase {
         XCTAssertEqual(view.loomView.backgroundToken, "clear")
         XCTAssertNotNil(view.loomView.theme.images?(SettingsSidebarLoomView.iconName(for: .overview, selected: false)))
         XCTAssertNotNil(view.loomView.theme.images?(SettingsSidebarLoomView.iconName(for: .overview, selected: true)))
+    }
+
+    // MARK: - Icon Frames & Selection Pill
+
+    private func sidebarState(selected: Section, query: String = "", badges: [Section: Int] = [:]) -> SettingsSidebarLoomView.State {
+        SettingsSidebarLoomView.State(
+            query: query,
+            selected: selected,
+            groups: SettingsSidebarLoomView.makeGroups(selected: selected, badges: badges),
+            searchResults: SettingsSidebarLoomView.makeSearchResults(for: query, setupDone: true),
+            status: SettingsSidebarLoomView.Status(title: "Ready", subtitle: "Telegram connected", colorKind: "mint")
+        )
+    }
+
+    func testSettingsSidebarIconFrameIsInSidebarCoordinates() throws {
+        let view = SettingsSidebarLoomView(frame: NSMakeRect(0, 0, SettingsSidebarLoomView.width, 600))
+        view.update(sidebarState(selected: .overview))
+        view.layoutSubtreeIfNeeded()
+        view.loomView.updateNow()
+
+        let overview = try XCTUnwrap(view.iconFrame(for: .overview))
+        XCTAssertEqual(overview.width, 22, accuracy: 0.5)
+        XCTAssertEqual(overview.height, 22, accuracy: 0.5)
+        XCTAssertTrue(view.bounds.contains(overview), "\(overview) outside \(view.bounds)")
+        // Flipped: the first row sits below the search field (38 top + 30 field + 6 bottom).
+        XCTAssertGreaterThan(overview.minY, 74)
+        XCTAssertLessThan(overview.minY, 140)
+        // Row padding 10 + 8 inside the row.
+        XCTAssertEqual(overview.minX, 18, accuracy: 0.5)
+
+        let row = try XCTUnwrap(findElement(id: "sidebar-section-overview", in: view))
+        let rowFrame = view.convert(view.loomView.renderedFrame(row), from: view.loomView)
+        XCTAssertEqual(overview.midY, rowFrame.midY, accuracy: 0.5)
+
+        let dictation = try XCTUnwrap(view.iconFrame(for: .dictation))
+        XCTAssertGreaterThan(dictation.minY, overview.minY)
+
+        view.update(sidebarState(selected: .overview, query: "model"))
+        view.loomView.updateNow()
+        XCTAssertNil(view.iconFrame(for: .overview))
+    }
+
+    func testSettingsSidebarIconFrameFollowsScrollViewport() throws {
+        let view = SettingsSidebarLoomView(frame: NSMakeRect(0, 0, SettingsSidebarLoomView.width, 260))
+        view.update(sidebarState(selected: .overview))
+        view.layoutSubtreeIfNeeded()
+        view.loomView.updateNow()
+
+        let viewport = try renderedFrame("sidebar-scroll", in: view)
+        var hidden = 0
+        for section in Section.groups.flatMap(\.1) {
+            let icon = try renderedFrame("sidebar-icon-\(section.rawValue)", in: view)
+            let frame = view.iconFrame(for: section)
+            if viewport.intersects(icon) {
+                XCTAssertEqual(frame, icon, "\(section)")
+            } else {
+                XCTAssertNil(frame, "\(section)")
+                hidden += 1
+            }
+        }
+        XCTAssertGreaterThan(hidden, 0, "a short sidebar should scroll some icons out of view")
+    }
+
+    private func renderedFrame(_ id: String, in view: SettingsSidebarLoomView) throws -> NSRect {
+        view.loomView.renderedFrame(try XCTUnwrap(view.loomView.element(id: id), "missing \(id)"))
+    }
+
+    func testSettingsSidebarSelectionPillOverlaysSelectedRow() throws {
+        let view = SettingsSidebarLoomView(frame: NSMakeRect(0, 0, SettingsSidebarLoomView.width, 640))
+        view.update(sidebarState(selected: .overview, badges: [.model: 2]))
+        view.layoutSubtreeIfNeeded()
+        view.loomView.updateNow()
+        XCTAssertEqual(view.loomView.runtime.value(of: "selectionSlides"), .bool(false), "first render must not slide")
+
+        func assertPill(on section: Section, line: UInt = #line) throws {
+            let pill = try renderedFrame("sidebar-selection", in: view)
+            let row = try renderedFrame("sidebar-section-\(section.rawValue)", in: view)
+            XCTAssertEqual(pill, row, line: line)
+            XCTAssertEqual(pill.minX, 10, accuracy: 0.5, line: line)
+            XCTAssertEqual(pill.width, SettingsSidebarLoomView.width - 20, accuracy: 0.5, line: line)
+            XCTAssertEqual(pill.height, 34, accuracy: 0.5, line: line)
+            // The selected-style copy lines up with the real rows underneath.
+            XCTAssertEqual(try renderedFrame("sidebar-selection-content", in: view).origin,
+                           try renderedFrame("sidebar-rows", in: view).origin, line: line)
+            // Clicks over the pill reach the row below.
+            let target = view.loomView.developerTapTarget(at: CGPoint(x: pill.midX, y: pill.midY))
+            XCTAssertEqual(target?.style.id, "sidebar-section-\(section.rawValue)", line: line)
+        }
+        try assertPill(on: .overview)
+
+        view.update(sidebarState(selected: .model, badges: [.model: 2]))
+        view.loomView.updateNow()
+        try assertPill(on: .model)
+        // Without a visible window the change lands at once.
+        XCTAssertEqual(view.loomView.runtime.value(of: "selectionSlides"), .bool(false))
+
+        view.update(sidebarState(selected: .model, query: "model"))
+        view.loomView.updateNow()
+        XCTAssertNil(view.loomView.element(id: "sidebar-selection"))
+        view.update(sidebarState(selected: .model))
+        view.loomView.updateNow()
+        try assertPill(on: .model)
+    }
+
+    func testSettingsSidebarSelectionSlideIsGatedByVisibleWindow() throws {
+        let host = NSWindow(
+            contentRect: NSMakeRect(0, 0, SettingsSidebarLoomView.width, 640),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        host.isReleasedWhenClosed = false
+        defer { host.close() }
+        let view = SettingsSidebarLoomView(frame: NSMakeRect(0, 0, SettingsSidebarLoomView.width, 640))
+        host.contentView = view
+        host.orderFrontRegardless()
+        view.update(sidebarState(selected: .overview))
+        view.layoutSubtreeIfNeeded()
+        view.loomView.updateNow()
+        XCTAssertEqual(view.loomView.runtime.value(of: "selectionSlides"), .bool(false))
+
+        view.update(sidebarState(selected: .model))
+        view.loomView.updateNow()
+        let expected = SettingsMotion.enabled && host.occlusionState.contains(.visible)
+        XCTAssertEqual(view.loomView.runtime.value(of: "selectionSlides"), .bool(expected))
+    }
+
+    func testSettingsSidebarSelectionPillSpringsWithCounterMovingContent() throws {
+        // Headless runs never report a visible window, so drive the document's gate directly.
+        let view = SettingsSidebarLoomView(frame: NSMakeRect(0, 0, SettingsSidebarLoomView.width, 640))
+        view.update(sidebarState(selected: .overview))
+        view.layoutSubtreeIfNeeded()
+        view.loomView.updateNow()
+
+        let rows = try renderedFrame("sidebar-rows", in: view)
+        let modelY = try renderedFrame("sidebar-section-model", in: view).minY - rows.minY
+        view.loomView.runtime.set("selectionSlides", .bool(true))
+        view.loomView.runtime.set("selectionY", .double(Double(modelY)))
+        view.loomView.updateNow()
+
+        func springs(_ id: String) throws -> [CASpringAnimation] {
+            let layer = try XCTUnwrap(view.loomView.element(id: id)?.renderObject as? CALayer)
+            return (layer.animationKeys() ?? []).compactMap { layer.animation(forKey: $0) as? CASpringAnimation }
+        }
+        let pill = try springs("sidebar-selection")
+        let content = try springs("sidebar-selection-content")
+        XCTAssertFalse(pill.isEmpty, "pill should spring to the new row")
+        XCTAssertFalse(content.isEmpty, "pill content should counter-move")
+        for spring in pill + content {
+            XCTAssertEqual(spring.stiffness, 330, accuracy: 0.01)
+            XCTAssertEqual(spring.damping, 30, accuracy: 0.01)
+            XCTAssertEqual(spring.mass, 1, accuracy: 0.01)
+        }
+
+        // A hover-only update keeps the slide running.
+        view.loomView.runtime.set("hoveredRowID", .string("secrets"))
+        view.loomView.updateNow()
+        XCTAssertFalse(try springs("sidebar-selection").isEmpty, "hover update must not cut the slide")
     }
 }

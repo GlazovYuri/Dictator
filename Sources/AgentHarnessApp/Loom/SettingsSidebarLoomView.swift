@@ -134,6 +134,7 @@ final class SettingsSidebarLoomView: NSView {
     private(set) var state: State = State()
     private var lastSlots: [String: Value] = [:]
     private var wasSearching = false
+    private var lastSelected: Section?
     private var rasterizedIcons: [String: CGImage] = [:]
 
     var onSelectSection: ((Section) -> Void)?
@@ -202,17 +203,15 @@ final class SettingsSidebarLoomView: NSView {
         let groupValues: [Value] = state.groups.map { group in
             let itemValues: [Value] = group.items.map { item in
                 let isSelected = item.section == state.selected
-                let resolvedIcon: String
-                if isSelected && item.icon == Self.iconName(for: item.section, selected: false) {
-                    resolvedIcon = Self.iconName(for: item.section, selected: true)
-                } else if !isSelected && item.icon == Self.iconName(for: item.section, selected: true) {
-                    resolvedIcon = Self.iconName(for: item.section, selected: false)
-                } else {
-                    resolvedIcon = item.icon
-                }
+                let plainIcon = Self.iconName(for: item.section, selected: false)
+                let selectedIcon = Self.iconName(for: item.section, selected: true)
+                // Rows always draw unselected; the selection pill overlays a selected-style copy.
+                let icon = item.icon == selectedIcon ? plainIcon : item.icon
+                let pillIcon = item.icon == plainIcon ? selectedIcon : item.icon
                 return .record([
                     "id": .string(item.section.rawValue),
-                    "icon": .string(resolvedIcon),
+                    "icon": .string(icon),
+                    "selectedIcon": .string(pillIcon),
                     "title": .string(item.title),
                     "badge": .int(item.badge),
                     "selected": .bool(isSelected)
@@ -252,9 +251,20 @@ final class SettingsSidebarLoomView: NSView {
             "statusHint": .string(state.status.hint ?? "")
         ]
 
-        if isSearching != wasSearching {
+        let searchToggled = isSearching != wasSearching
+        if searchToggled {
             wasSearching = isSearching
             nextSlots["hoveredRowID"] = .string("")
+        }
+
+        if state.selected != lastSelected {
+            let slides = lastSelected != nil
+                && !searchToggled
+                && !isSearching
+                && SettingsMotion.enabled
+                && window?.occlusionState.contains(.visible) == true
+            lastSelected = state.selected
+            nextSlots["selectionSlides"] = .bool(slides)
         }
 
         var changed = false
@@ -268,6 +278,20 @@ final class SettingsSidebarLoomView: NSView {
         if changed {
             loomView.updateNow()
         }
+        updateSelectionY()
+    }
+
+    /// Places the selection pill on the selected row's laid-out frame (rows don't depend on the selection).
+    private func updateSelectionY() {
+        var y = -1.0
+        if let row = loomView.element(id: "sidebar-section-\(state.selected.rawValue)"),
+           let rows = loomView.element(id: "sidebar-rows") {
+            y = Double(loomView.absoluteFrame(row).minY - loomView.absoluteFrame(rows).minY)
+        }
+        let value = Value.double(y)
+        guard loomView.runtime.value(of: "selectionY") != value else { return }
+        loomView.runtime.set("selectionY", value)
+        loomView.updateNow()
     }
 
     func updateTheme() {
@@ -283,6 +307,17 @@ final class SettingsSidebarLoomView: NSView {
             loomView.runtime.set("monochrome", monochromeValue)
             loomView.updateNow()
         }
+    }
+
+    /// The section's sidebar icon rect in this view's (flipped) coordinate space, following the
+    /// sidebar's scroll offset; nil while searching or when the icon is entirely outside the visible scroll area.
+    func iconFrame(for section: Section) -> NSRect? {
+        guard state.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let icon = loomView.element(id: "sidebar-icon-\(section.rawValue)"),
+              let scroll = loomView.element(id: "sidebar-scroll") else { return nil }
+        let rect = loomView.renderedFrame(icon)
+        guard !rect.isEmpty, loomView.renderedFrame(scroll).intersects(rect) else { return nil }
+        return convert(rect, from: loomView)
     }
 
     func focusSearch() {
